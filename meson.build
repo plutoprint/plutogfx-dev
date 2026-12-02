@@ -49,6 +49,7 @@ plutogfx_sources = [
     'source/plutogfx-matrix.c',
     'source/plutogfx-path.c',
     'source/plutogfx-paint.c',
+    'source/plutogfx-rect.c',
 ]
 
 plutogfx_c_args = ['-DPLUTOGFX_BUILD']
@@ -71,7 +72,6 @@ if get_option('default_library') == 'static'
 endif
 
 plutogfx_lib = library('plutogfx', plutogfx_sources,
-    include_directories: include_directories('include', 'source'),
     version: meson.project_version(),
     dependencies: plutogfx_deps,
     c_args: plutogfx_c_args,
@@ -82,12 +82,11 @@ plutogfx_lib = library('plutogfx', plutogfx_sources,
 
 plutogfx_dep = declare_dependency(
     link_with: plutogfx_lib,
-    include_directories: include_directories('include'),
     compile_args: plutogfx_compile_args
 )
 
 meson.override_dependency('plutogfx', plutogfx_dep)
-install_headers('include/plutogfx.h', subdir: 'plutogfx')
+install_headers('source/plutogfx.h', subdir: 'plutogfx')
 
 pkgmod = import('pkgconfig')
 pkgmod.generate(plutogfx_lib,

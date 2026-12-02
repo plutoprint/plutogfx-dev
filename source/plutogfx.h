@@ -3,7 +3,6 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -64,7 +63,6 @@ void plutogfx_color_init_rgb8(plutogfx_color_t* color, int r, int g, int b);
 void plutogfx_color_init_rgba8(plutogfx_color_t* color, int r, int g, int b, int a);
 void plutogfx_color_init_hsl(plutogfx_color_t* color, float h, float s, float l);
 void plutogfx_color_init_hsla(plutogfx_color_t* color, float h, float s, float l, float a);
-int plutogfx_color_parse(plutogfx_color_t* color, const char* data, int length);
 unsigned int plutogfx_color_to_argb32(const plutogfx_color_t* color);
 
 typedef struct plutogfx_point {
@@ -238,6 +236,104 @@ plutogfx_paint_type_t plutogfx_paint_get_type(const plutogfx_paint_t* paint);
 plutogfx_paint_t* plutogfx_paint_reference(plutogfx_paint_t* paint);
 void plutogfx_paint_destroy(plutogfx_paint_t* paint);
 int plutogfx_paint_get_reference_count(const plutogfx_paint_t* paint);
+
+typedef enum plutogfx_canvas_type {
+    PLUTOGFX_CANVAS_TYPE_IMAGE,
+    PLUTOGFX_CANVAS_TYPE_PDF,
+    PLUTOGFX_CANVAS_TYPE_RECORDING
+} plutogfx_canvas_type_t;
+
+typedef struct plutogfx_canvas plutogfx_canvas_t;
+
+plutogfx_canvas_t* plutogfx_canvas_reference(plutogfx_canvas_t* canvas);
+void plutogfx_canvas_destroy(plutogfx_canvas_t* canvas);
+plutogfx_canvas_type_t plutogfx_canvas_get_type(const plutogfx_canvas_t* canvas);
+
+void plutogfx_canvas_save(plutogfx_canvas_t* canvas);
+void plutogfx_canvas_restore(plutogfx_canvas_t* canvas);
+
+void plutogfx_canvas_translate(plutogfx_canvas_t* canvas, float tx, float ty);
+void plutogfx_canvas_scale(plutogfx_canvas_t* canvas, float sx, float sy);
+void plutogfx_canvas_rotate(plutogfx_canvas_t* canvas, float radians);
+void plutogfx_canvas_transform(plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix);
+void plutogfx_canvas_set_matrix(plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix);
+void plutogfx_canvas_reset_matrix(plutogfx_canvas_t* canvas);
+void plutogfx_canvas_get_matrix(const plutogfx_canvas_t* canvas, plutogfx_matrix_t* matrix);
+
+typedef enum plutogfx_fill_rule {
+    PLUTOGFX_FILL_RULE_NON_ZERO,
+    PLUTOGFX_FILL_RULE_EVEN_ODD
+} plutogfx_fill_rule_t;
+
+typedef enum plutogfx_line_cap {
+    PLUTOGFX_LINE_CAP_BUTT,
+    PLUTOGFX_LINE_CAP_ROUND,
+    PLUTOGFX_LINE_CAP_SQUARE
+} plutogfx_line_cap_t;
+
+typedef enum plutogfx_line_join {
+    PLUTOGFX_LINE_JOIN_MITER,
+    PLUTOGFX_LINE_JOIN_ROUND,
+    PLUTOGFX_LINE_JOIN_BEVEL
+} plutogfx_line_join_t;
+
+typedef struct plutogfx_stroke {
+    float width;
+    plutogfx_line_cap_t cap;
+    plutogfx_line_join_t join;
+    float miter_limit;
+    const float* dashes;
+    int num_dashes;
+    float dash_offset;
+} plutogfx_stroke_t;
+
+void plutogfx_canvas_fill_rect(plutogfx_canvas_t* canvas, const plutogfx_rect_t* rect, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
+void plutogfx_canvas_stroke_rect(plutogfx_canvas_t* canvas, const plutogfx_rect_t* rect, const plutogfx_stroke_t* stroke, const plutogfx_paint_t* paint);
+void plutogfx_canvas_clip_rect(plutogfx_canvas_t* canvas, const plutogfx_rect_t* rect, plutogfx_fill_rule_t fill_rule);
+
+void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
+void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_t* stroke, const plutogfx_paint_t* paint);
+void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule);
+
+bool plutogfx_canvas_get_clip_extents(const plutogfx_canvas_t* canvas, plutogfx_rect_t* extents);
+
+typedef enum plutogfx_blend_mode {
+    PLUTOGFX_BLEND_MODE_NORMAL,
+    PLUTOGFX_BLEND_MODE_MULTIPLY,
+    PLUTOGFX_BLEND_MODE_SCREEN,
+    PLUTOGFX_BLEND_MODE_OVERLAY,
+    PLUTOGFX_BLEND_MODE_DARKEN,
+    PLUTOGFX_BLEND_MODE_LIGHTEN,
+    PLUTOGFX_BLEND_MODE_COLOR_DODGE,
+    PLUTOGFX_BLEND_MODE_COLOR_BURN,
+    PLUTOGFX_BLEND_MODE_HARD_LIGHT,
+    PLUTOGFX_BLEND_MODE_SOFT_LIGHT,
+    PLUTOGFX_BLEND_MODE_DIFFERENCE,
+    PLUTOGFX_BLEND_MODE_EXCLUSION,
+    PLUTOGFX_BLEND_MODE_HUE,
+    PLUTOGFX_BLEND_MODE_SATURATION,
+    PLUTOGFX_BLEND_MODE_COLOR,
+    PLUTOGFX_BLEND_MODE_LUMINOSITY
+} plutogfx_blend_mode_t;
+
+typedef enum plutogfx_mask_type {
+    PLUTOGFX_MASK_TYPE_ALPHA,
+    PLUTOGFX_MASK_TYPE_LUMINANCE
+} plutogfx_mask_type_t;
+
+typedef struct plutogfx_layer {
+    float opacity;
+    plutogfx_blend_mode_t blend_mode;
+    plutogfx_picture_t* mask;
+    plutogfx_mask_type_t mask_type;
+    const plutogfx_rect_t* extents;
+} plutogfx_layer_t;
+
+void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_layer_t* layer);
+void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas);
+
+void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents);
+void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location);
 
 #ifdef __cplusplus
 }

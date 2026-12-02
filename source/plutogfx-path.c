@@ -262,8 +262,8 @@ void plutogfx_path_add_rect(plutogfx_path_t* path, float x, float y, float w, fl
 
 void plutogfx_path_add_round_rect(plutogfx_path_t* path, float x, float y, float w, float h, float rx, float ry)
 {
-    rx = PLUTOGFX_MIN(rx, w * 0.5f);
-    ry = PLUTOGFX_MIN(ry, h * 0.5f);
+    rx = plutogfx_minf(rx, w * 0.5f);
+    ry = plutogfx_minf(ry, h * 0.5f);
     if(rx == 0.f && ry == 0.f) {
         plutogfx_path_add_rect(path, x, y, w, h);
         return;
@@ -634,10 +634,10 @@ static void extents_traverse_func(void* closure, plutogfx_path_command_t command
     }
 
     for(int i = 0; i < npoints; i++) {
-        calculator->x1 = PLUTOGFX_MIN(calculator->x1, points[i].x);
-        calculator->y1 = PLUTOGFX_MIN(calculator->y1, points[i].y);
-        calculator->x2 = PLUTOGFX_MAX(calculator->x2, points[i].x);
-        calculator->y2 = PLUTOGFX_MAX(calculator->y2, points[i].y);
+        calculator->x1 = plutogfx_minf(calculator->x1, points[i].x);
+        calculator->y1 = plutogfx_minf(calculator->y1, points[i].y);
+        calculator->x2 = plutogfx_maxf(calculator->x2, points[i].x);
+        calculator->y2 = plutogfx_maxf(calculator->y2, points[i].y);
         if(command != PLUTOGFX_PATH_COMMAND_MOVE_TO)
             calculator->length += hypotf(points[i].x - calculator->current_point.x, points[i].y - calculator->current_point.y);
         calculator->current_point = points[i];

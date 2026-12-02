@@ -1,6 +1,7 @@
 #include "plutogfx-private.h"
 
 #include <math.h>
+#include <stdint.h>
 
 void plutogfx_color_init_rgb(plutogfx_color_t* color, float r, float g, float b)
 {
@@ -9,10 +10,10 @@ void plutogfx_color_init_rgb(plutogfx_color_t* color, float r, float g, float b)
 
 void plutogfx_color_init_rgba(plutogfx_color_t* color, float r, float g, float b, float a)
 {
-    color->r = PLUTOGFX_CLAMP(r, 0.f, 1.f);
-    color->g = PLUTOGFX_CLAMP(g, 0.f, 1.f);
-    color->b = PLUTOGFX_CLAMP(b, 0.f, 1.f);
-    color->a = PLUTOGFX_CLAMP(a, 0.f, 1.f);
+    color->r = plutogfx_clampf(r, 0.f, 1.f);
+    color->g = plutogfx_clampf(g, 0.f, 1.f);
+    color->b = plutogfx_clampf(b, 0.f, 1.f);
+    color->a = plutogfx_clampf(a, 0.f, 1.f);
 }
 
 void plutogfx_color_init_rgb8(plutogfx_color_t* color, int r, int g, int b)
@@ -77,10 +78,10 @@ static void* plutogfx_paint_create(plutogfx_paint_type_t type, size_t size)
 plutogfx_paint_t* plutogfx_paint_create_color(const plutogfx_color_t* color)
 {
     plutogfx_solid_paint_t* solid = plutogfx_paint_create(PLUTOGFX_PAINT_TYPE_COLOR, sizeof(plutogfx_solid_paint_t));
-    solid->color.r = PLUTOGFX_CLAMP(color->r, 0.f, 1.f);
-    solid->color.g = PLUTOGFX_CLAMP(color->g, 0.f, 1.f);
-    solid->color.b = PLUTOGFX_CLAMP(color->b, 0.f, 1.f);
-    solid->color.a = PLUTOGFX_CLAMP(color->a, 0.f, 1.f);
+    solid->color.r = plutogfx_clampf(color->r, 0.f, 1.f);
+    solid->color.g = plutogfx_clampf(color->g, 0.f, 1.f);
+    solid->color.b = plutogfx_clampf(color->b, 0.f, 1.f);
+    solid->color.a = plutogfx_clampf(color->a, 0.f, 1.f);
     return &solid->base;
 }
 
@@ -95,11 +96,11 @@ static plutogfx_gradient_paint_t* plutogfx_gradient_create(plutogfx_paint_type_t
     float prev_offset = 0.f;
     for(int i = 0; i < nstops; ++i) {
         const plutogfx_gradient_stop_t* stop = stops + i;
-        gradient->stops[i].offset = plutogfx_maxf(prev_offset, PLUTOGFX_CLAMP(stop->offset, 0.f, 1.f));
-        gradient->stops[i].color.r = PLUTOGFX_CLAMP(stop->color.r, 0.f, 1.f);
-        gradient->stops[i].color.g = PLUTOGFX_CLAMP(stop->color.g, 0.f, 1.f);
-        gradient->stops[i].color.b = PLUTOGFX_CLAMP(stop->color.b, 0.f, 1.f);
-        gradient->stops[i].color.a = PLUTOGFX_CLAMP(stop->color.a, 0.f, 1.f);
+        gradient->stops[i].offset = plutogfx_maxf(prev_offset, plutogfx_clampf(stop->offset, 0.f, 1.f));
+        gradient->stops[i].color.r = plutogfx_clampf(stop->color.r, 0.f, 1.f);
+        gradient->stops[i].color.g = plutogfx_clampf(stop->color.g, 0.f, 1.f);
+        gradient->stops[i].color.b = plutogfx_clampf(stop->color.b, 0.f, 1.f);
+        gradient->stops[i].color.a = plutogfx_clampf(stop->color.a, 0.f, 1.f);
         prev_offset = gradient->stops[i].offset;
     }
 
