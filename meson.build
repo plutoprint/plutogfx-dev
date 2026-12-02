@@ -26,9 +26,10 @@ zlib_dep = dependency('zlib',
     default_options: ['default_library=static']
 )
 
-jpeg_dep = dependency('libjpeg',
+jpeg_dep = dependency('libturbojpeg',
     required: true,
-    default_options: ['default_library=static', 'tests=disabled']
+    default_options: ['default_library=static', 'tests=disabled', 'turbojpeg=enabled'],
+    fallback: ['libjpeg-turbo', 'turbojpeg_dep']
 )
 
 cc = meson.get_compiler('c')
@@ -44,16 +45,10 @@ plutogfx_deps = [
 ]
 
 plutogfx_sources = [
-    'source/plutogfx.c',
+    'source/plutogfx-error.c',
     'source/plutogfx-matrix.c',
     'source/plutogfx-path.c',
-    'source/plutogfx-shader.c',
-    'source/plutogfx-image.c',
-    'source/plutogfx-font.c',
-    'source/plutogfx-canvas.c',
-    'source/plutogfx-image-canvas.c',
-    'source/plutogfx-pdf-canvas.c',
-    'source/plutogfx-recording-canvas.c'
+    'source/plutogfx-paint.c',
 ]
 
 plutogfx_c_args = ['-DPLUTOGFX_BUILD']
