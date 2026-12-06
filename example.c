@@ -1,7 +1,31 @@
+#include "plutogfx-otsvg.h"
+
+#include <stdlib.h>
 #include <stdio.h>
 
 int main(void)
 {
-    printf("Hello, World!\n");
+    plutogfx_canvas_t* canvas = plutogfx_pdf_canvas_create("hello.pdf", PLUTOGFX_PDF_VERSION_1_7);
+
+    plutogfx_pdf_canvas_set_compression_level(canvas, 0);
+
+    plutogfx_pdf_canvas_new_page(canvas, 595, 842, 96);
+
+    plutogfx_otsvg_document_t* document = plutogfx_otsvg_document_load_from_file("/home/sammycage/Projects/svgren-main/tests/unit/samples_data/3color.svg", -1, -1);
+    if(document == NULL) {
+        printf("%s\n", plutogfx_get_error_message());
+        return EXIT_FAILURE;
+    }
+
+    plutogfx_matrix_t matrix;
+    plutogfx_matrix_init_scale(&matrix, 1, 1);
+
+    if(!plutogfx_otsvg_document_render(document, NULL, canvas, &matrix, NULL, NULL, NULL)) {
+        printf("plutogfx_otsvg_document_load_from_file failed\n");
+        return EXIT_FAILURE;
+    }
+
+    plutogfx_otsvg_document_destroy(document);
+    plutogfx_canvas_destroy(canvas);
     return 0;
 }

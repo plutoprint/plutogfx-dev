@@ -31,6 +31,7 @@ plutogfx_sources = [
     'plutogfx-otsvg.c',
     'plutogfx-path.c',
     'plutogfx-picture.c',
+    'plutogfx-pdf-canvas.c',
     'plutogfx-rect.c',
     'plutogfx-text.c',
     'plutogfx-shader.c',

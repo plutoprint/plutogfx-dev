@@ -413,6 +413,35 @@ void plutogfx_canvas_draw_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents);
 void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location);
 
+typedef enum {
+    PLUTOGFX_PDF_VERSION_1_4,
+    PLUTOGFX_PDF_VERSION_1_5,
+    PLUTOGFX_PDF_VERSION_1_6,
+    PLUTOGFX_PDF_VERSION_1_7
+} plutogfx_pdf_version_t;
+
+plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_version_t version);
+plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_version_t version);
+
+void plutogfx_pdf_canvas_new_page(plutogfx_canvas_t* canvas, float width, float height, int resolution);
+void plutogfx_pdf_canvas_close(plutogfx_canvas_t* canvas);
+
+typedef enum {
+    PLUTOGFX_PDF_METADATA_TITLE,
+    PLUTOGFX_PDF_METADATA_AUTHOR,
+    PLUTOGFX_PDF_METADATA_SUBJECT,
+    PLUTOGFX_PDF_METADATA_KEYWORDS,
+    PLUTOGFX_PDF_METADATA_CREATOR,
+    PLUTOGFX_PDF_METADATA_PRODUCER,
+    PLUTOGFX_PDF_METADATA_CREATION_DATE,
+    PLUTOGFX_PDF_METADATA_MODIFICATION_DATE
+} plutogfx_pdf_metadata_t;
+
+void plutogfx_pdf_canvas_set_metadata(plutogfx_canvas_t* canvas, plutogfx_pdf_metadata_t meta, const char* value);
+
+void plutogfx_pdf_canvas_set_image_quality(plutogfx_canvas_t* canvas, int quality);
+void plutogfx_pdf_canvas_set_compression_level(plutogfx_canvas_t* canvas, int level);
+
 #ifdef __cplusplus
 }
 #endif
