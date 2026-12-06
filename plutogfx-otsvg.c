@@ -1601,7 +1601,7 @@ typedef struct {
 } linear_gradient_attributes_t;
 
 #define MAX_GRADIENT_DEPTH 128
-static plutogfx_paint_t* create_linear_gradient_paint(render_state_t* state, const render_context_t* context, const element_t* element)
+static plutogfx_shader_t* create_linear_gradient_shader(render_state_t* state, const render_context_t* context, const element_t* element)
 {
     linear_gradient_attributes_t attributes = {0};
     const element_t* current = element;
@@ -1637,6 +1637,7 @@ static plutogfx_paint_t* create_linear_gradient_paint(render_state_t* state, con
     plutogfx_tile_mode_t spread = PLUTOGFX_TILE_MODE_PAD;
     plutogfx_matrix_t transform = PLUTOGFX_IDENTITY_MATRIX;
     gradient_stop_array_t stops = {0};
+
     resolve_gradient_attributes(context, state, &attributes.base, &units, &spread, &transform, &stops);
 
     length_t x1 = {0, length_type_fixed};
@@ -1654,7 +1655,7 @@ static plutogfx_paint_t* create_linear_gradient_paint(render_state_t* state, con
     float _x2 = resolve_gradient_length(state, &x2, units, 'x');
     float _y2 = resolve_gradient_length(state, &y2, units, 'y');
 
-    return plutogfx_paint_create_linear_gradient(_x1, _y1, _x2, _y2, stops.data, stops.size, spread, &transform);
+    return plutogfx_shader_create_linear_gradient(_x1, _y1, _x2, _y2, stops.data, stops.size, spread, &transform);
 }
 
 typedef struct {
@@ -1666,7 +1667,7 @@ typedef struct {
     const element_t* fy;
 } radial_gradient_attributes_t;
 
-static plutogfx_paint_t* create_radial_gradient_paint(render_state_t* state, const render_context_t* context, const element_t* element)
+static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state, const render_context_t* context, const element_t* element)
 {
     radial_gradient_attributes_t attributes = {0};
     const element_t* current = element;
@@ -1703,6 +1704,7 @@ static plutogfx_paint_t* create_radial_gradient_paint(render_state_t* state, con
     plutogfx_tile_mode_t spread = PLUTOGFX_TILE_MODE_PAD;
     plutogfx_matrix_t transform = PLUTOGFX_IDENTITY_MATRIX;
     gradient_stop_array_t stops = {0};
+
     resolve_gradient_attributes(context, state, &attributes.base, &units, &spread, &transform, &stops);
 
     length_t cx = {50, length_type_percent};
@@ -1733,36 +1735,34 @@ static plutogfx_paint_t* create_radial_gradient_paint(render_state_t* state, con
     float _fx = resolve_gradient_length(state, &fx, units, 'x');
     float _fy = resolve_gradient_length(state, &fy, units, 'y');
 
-    return plutogfx_paint_create_radial_gradient(_cx, _cy, _r, _fx, _fy, 0, stops.data, stops.size, spread, &transform);
+    return plutogfx_shader_create_radial_gradient(_cx, _cy, _r, _fx, _fy, 0, stops.data, stops.size, spread, &transform);
 }
 
-static plutogfx_paint_t* create_paint(render_state_t* state, const render_context_t* context, const paint_t* paint)
+static bool resolve_paint(render_state_t* state, const render_context_t* context, const paint_t* paint, plutogfx_paint_t* result)
 {
     if(paint->type == paint_type_none)
-        return NULL;
+        return false;
     if(paint->type == paint_type_color) {
-        plutogfx_color_t color = resolve_color(context, state->element, &paint->color);
-        return plutogfx_paint_create_color(&color);
+        result->color = resolve_color(context, state->element, &paint->color);
+        return true;
     }
 
     if(paint->type == paint_type_var) {
-        plutogfx_color_t color;
-        if(!context->palette_func || !context->palette_func(context->closure, paint->id.data, paint->id.length, &color))
-            color = resolve_color(context, state->element, &paint->color);
-        return plutogfx_paint_create_color(&color);
+        if(context->palette_func == NULL || !context->palette_func(context->closure, paint->id.data, paint->id.length, &result->color))
+            result->color = resolve_color(context, state->element, &paint->color);
+        return true;
     }
 
     const element_t* ref = find_element(context->document, &paint->id);
     if(ref == NULL) {
-        plutogfx_color_t color = resolve_color(context, state->element, &paint->color);
-        return plutogfx_paint_create_color(&color);
+        result->color = resolve_color(context, state->element, &paint->color);
+    } else if(ref->id == TAG_LINEAR_GRADIENT) {
+        result->shader = create_linear_gradient_shader(state, context, ref);
+    } else if(ref->id == TAG_RADIAL_GRADIENT) {
+        result->shader = create_radial_gradient_shader(state, context, ref);
     }
 
-    if(ref->id == TAG_LINEAR_GRADIENT)
-        return create_linear_gradient_paint(state, context, ref);
-    if(ref->id == TAG_RADIAL_GRADIENT)
-        return create_radial_gradient_paint(state, context, ref);
-    return NULL;
+    return true;
 }
 
 static void draw_shape(const element_t* element, const render_context_t* context, render_state_t* state)
@@ -1805,21 +1805,25 @@ static void draw_shape(const element_t* element, const render_context_t* context
     paint_t fill = {paint_type_color, {color_type_fixed, 0xFF000000}};
     parse_paint(element, ATTR_FILL, &fill);
 
-    plutogfx_paint_t* fill_paint = create_paint(state, context, &fill);
-    if(fill_paint) {
+    plutogfx_paint_t fill_paint = {PLUTOGFX_PAINT_STYLE_FILL, PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
+    if(resolve_paint(state, context, &fill, &fill_paint)) {
         float fill_opacity = 1.f;
-        parse_number(element, ATTR_FILL_OPACITY, &fill_opacity, true, true);
+        if(parse_number(element, ATTR_FILL_OPACITY, &fill_opacity, true, true)) {
+            fill_paint.opacity *= fill_opacity;
+        }
 
         plutogfx_fill_rule_t fill_rule = PLUTOGFX_FILL_RULE_NON_ZERO;
         parse_fill_rule(element, ATTR_FILL_RULE, &fill_rule);
 
-        plutogfx_canvas_fill_path(context->canvas, context->document->path, fill_rule, fill_paint);
+        plutogfx_canvas_draw_path(context->canvas, context->document->path, fill_rule, &fill_paint);
     }
 
-    plutogfx_paint_t* stroke_paint = create_paint(state, context, &stroke);
-    if(stroke_paint) {
+    plutogfx_paint_t stroke_paint = {PLUTOGFX_PAINT_STYLE_STROKE, PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
+    if(resolve_paint(state, context, &stroke, &stroke_paint)) {
         float stroke_opacity = 1.f;
-        parse_number(element, ATTR_STROKE_OPACITY, &stroke_opacity, true, true);
+        if(parse_number(element, ATTR_STROKE_OPACITY, &stroke_opacity, true, true)) {
+            stroke_paint.opacity *= stroke_opacity;
+        }
 
         length_t dash_offset = {0, length_type_fixed};
         parse_length(element, ATTR_STROKE_DASHOFFSET, &dash_offset, false, true);
@@ -1832,20 +1836,19 @@ static void draw_shape(const element_t* element, const render_context_t* context
             dashes[i] = resolve_length(state, dash_array.data + i, 'o');
         }
 
-        plutogfx_stroke_t stroke;
-        stroke.line_width = resolve_length(state, &stroke_width, 'o');
-        stroke.line_cap = line_cap;
-        stroke.line_join = line_join;
-        stroke.miter_limit = miter_limit;
-        stroke.dash_array = dashes;
-        stroke.dash_count = dash_array.size;
-        stroke.dash_offset = resolve_length(state, &dash_offset, 'o');
+        stroke_paint.line_width = resolve_length(state, &stroke_width, 'o');
+        stroke_paint.line_cap = line_cap;
+        stroke_paint.line_join = line_join;
+        stroke_paint.miter_limit = miter_limit;
+        stroke_paint.dash_array = dashes;
+        stroke_paint.dash_count = dash_array.size;
+        stroke_paint.dash_offset = resolve_length(state, &dash_offset, 'o');
 
-        plutogfx_canvas_stroke_path(context->canvas, context->document->path, &stroke, stroke_paint);
+        plutogfx_canvas_draw_path(context->canvas, context->document->path, PLUTOGFX_FILL_RULE_NON_ZERO, &stroke_paint);
     }
 
-    plutogfx_paint_destroy(fill_paint);
-    plutogfx_paint_destroy(stroke_paint);
+    plutogfx_shader_destroy(fill_paint.shader);
+    plutogfx_shader_destroy(stroke_paint.shader);
 }
 
 static bool is_display_none(const element_t* element)

@@ -41,6 +41,12 @@ plutogfx_canvas_state_t* plutogfx_canvas_get_state(const plutogfx_canvas_t *canv
     return &canvas->states.data[canvas->states.size - 1];
 }
 
+void plutogfx_canvas_get_clip_extents(const plutogfx_canvas_t* canvas, plutogfx_rect_t* extents)
+{
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    *extents = state->extents;
+}
+
 void plutogfx_canvas_translate(plutogfx_canvas_t* canvas, float tx, float ty)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
@@ -134,20 +140,8 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
     }
 }
 
-void plutogfx_canvas_get_clip_extents(const plutogfx_canvas_t* canvas, plutogfx_rect_t* extents)
+void plutogfx_canvas_draw_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    *extents = state->extents;
-}
-
-void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, plutogfx_paint_t* paint)
-{
-    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->fill_path(canvas, path, fill_rule, paint, &state->matrix);
-}
-
-void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_t* stroke, plutogfx_paint_t* paint)
-{
-    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->stroke_path(canvas, path, stroke, paint, &state->matrix);
+    canvas->backend->draw_path(canvas, path, fill_rule, paint, &state->matrix);
 }

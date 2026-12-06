@@ -24,15 +24,16 @@ plutogfx_deps += dependency('zlib', required: true)
 plutogfx_sources = [
     'plutogfx-canvas.c',
     'plutogfx-error.c',
+    'plutogfx-color.c',
     'plutogfx-font.c',
     'plutogfx-image.c',
     'plutogfx-matrix.c',
     'plutogfx-otsvg.c',
-    'plutogfx-paint.c',
     'plutogfx-path.c',
     'plutogfx-picture.c',
     'plutogfx-rect.c',
     'plutogfx-text.c',
+    'plutogfx-shader.c',
     'plutogfx-stream.c',
 ]
 
