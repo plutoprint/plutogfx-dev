@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <assert.h>
 #include <math.h>
+#include <float.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -269,58 +270,90 @@ void plutogfx_output_stream_write_integer(plutogfx_output_stream_t* stream, int 
     plutogfx_output_stream_write(stream, buffer, buf - buffer);
 }
 
-void plutogfx_output_stream_write_double(plutogfx_output_stream_t* stream, double value)
+static double power_of_ten(int exponent)
 {
-    char buffer[256];
+    static const double powers[] = {
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7,
+        1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15
+    };
 
-    char* buf = buffer;
+    if(exponent >= 0 && exponent < 16)
+        return powers[exponent];
+    return pow(10, exponent);
+}
+
+#define MAX_FLOAT_DECIMAL_LENGTH (2 + 9 - FLT_MIN_10_EXP)
+
+void plutogfx_output_stream_write_float(plutogfx_output_stream_t* stream, float value)
+{
+    static const double log10_2 = 0.3010299956639812;
+    static const long max_float_digits = 167772159;
+
+    char buffer[MAX_FLOAT_DECIMAL_LENGTH];
+    int length = 0;
+
+    if(isinf(value))
+        value = value > 0 ? FLT_MAX : -FLT_MAX;
+    if(!isnormal(value)) {
+        plutogfx_output_stream_write(stream, "0", 1);
+        return;
+    }
+
     if(value < 0) {
-        *(buf++) = '-';
+        buffer[length++] = '-';
         value = -value;
     }
 
-    double val;
-    double frac = modf(value, &val);
-    unsigned int ival = val;
+    int binary_exponent;
+    frexp(value, &binary_exponent);
+    const int decimal_exponent = floor(log10_2 * binary_exponent);
 
-    int ifrac = (int)(frac * 1000000000 + 0.5);
-    if(ifrac == 1000000000) {
-        ++ival;
-        ifrac = 0;
+    int decimal_shift = decimal_exponent - 8;
+    const double power = power_of_ten(-decimal_shift);
+    long digits = lround(value * power);
+    if(digits > max_float_digits) {
+        decimal_shift = decimal_exponent - 7;
+        digits = lround(value * (power * 0.1));
     }
 
-    char output[256];
-    int i = 0;
-    while(ival) {
-        output[i] = '0' + (ival % 10);
-        ++i;
-        ival /= 10;
+    while(digits % 10 == 0) {
+        digits /= 10;
+        ++decimal_shift;
     }
 
-    int fact = 100000000;
-    if(i == 0) {
-        *(buf++) = '0';
+    char reversed[9];
+    int count = 0;
+    do {
+        reversed[count++] = '0' + digits % 10;
+        digits /= 10;
+    } while(digits != 0);
+
+    if(decimal_shift >= 0) {
+        while(count > 0)
+            buffer[length++] = reversed[--count];
+        for(int i = 0; i < decimal_shift; ++i) {
+            buffer[length++] = '0';
+        }
     } else {
-        while(i) {
-            *(buf++) = output[--i];
-            fact /= 10;
-            ifrac /= 10;
+        int places_before_decimal = count + decimal_shift;
+        if(places_before_decimal > 0) {
+            while(places_before_decimal-- > 0)
+                buffer[length++] = reversed[--count];
+            buffer[length++] = '.';
+        } else {
+            buffer[length++] = '.';
+            int places_after_decimal = -places_before_decimal;
+            while(places_after_decimal-- > 0) {
+                buffer[length++] = '0';
+            }
+        }
+
+        while(count > 0) {
+            buffer[length++] = reversed[--count];
         }
     }
 
-    if(ifrac) {
-        *(buf++) =  '.';
-        while(fact) {
-            *(buf++) = '0' + ((ifrac / fact) % 10);
-            fact /= 10;
-        }
-
-        while(buf[-1] == '0') {
-            buf--;
-        }
-    }
-
-    plutogfx_output_stream_write(stream, buffer, buf - buffer);
+    plutogfx_output_stream_write(stream, buffer, length);
 }
 
 #define LENGTH_MODIFIER_LONG 0x100
@@ -412,7 +445,7 @@ void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char*
             break;
         case 'f':
         case 'g':
-            plutogfx_output_stream_write_double(stream, va_arg(args, double));
+            plutogfx_output_stream_write_float(stream, va_arg(args, double));
             break;
         default:
             assert(false);
