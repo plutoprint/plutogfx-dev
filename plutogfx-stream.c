@@ -385,9 +385,11 @@ void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char*
 
         switch(specifier) {
         case '%':
+            assert(format_length == 2);
             *buf++ = specifier;
             break;
         case 'c':
+            assert(format_length == 2);
             *buf++ = va_arg(args, int);
             break;
         case 'd':
@@ -412,10 +414,12 @@ void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char*
             buf += snprintf(buffer, sizeof(buffer), format_buffer, va_arg(args, long long int));
             break;
         case 's':
+            assert(format_length == 2);
             plutogfx_output_stream_write_string(stream, va_arg(args, const char*));
             break;
         case 'f':
         case 'g':
+            assert(format_length == 2);
             plutogfx_output_stream_write_float(stream, va_arg(args, double));
             break;
         default:
