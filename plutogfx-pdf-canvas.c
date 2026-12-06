@@ -1,6 +1,5 @@
 #include "plutogfx-canvas.h"
 #include "plutogfx-stream.h"
-#include "plutogfx-shader.h"
 
 #include <math.h>
 #include <assert.h>
@@ -100,10 +99,10 @@ typedef enum {
     PLUTOGFX_PDF_PATH_TYPE_STROKE
 } plutogfx_path_type_t;
 
-static void write_pdf_path(plutogfx_output_stream_t* stream, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_matrix_t* matrix, plutogfx_path_type_t type)
+static void write_pdf_path(plutogfx_output_stream_t* stream, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, plutogfx_path_type_t type)
 {
     plutogfx_path_iterator_t it;
-    plutogfx_path_iterator_init(&it, path, matrix);
+    plutogfx_path_iterator_init(&it, path, NULL);
 
     plutogfx_point_t points[3];
     while(plutogfx_path_iterator_has_next(&it)) {
@@ -155,7 +154,8 @@ static void pdf_canvas_clip_path(void* closure, const plutogfx_path_t* path, plu
 {
     plutogfx_pdf_canvas_t* canvas = closure;
 
-    write_pdf_path(canvas->stream, path, clip_rule, matrix, PLUTOGFX_PDF_PATH_TYPE_CLIP);
+    write_pdf_matrix(canvas->stream, matrix);
+    write_pdf_path(canvas->stream, path, clip_rule, PLUTOGFX_PDF_PATH_TYPE_CLIP);
 }
 
 static int pdf_canvas_request_object(plutogfx_pdf_canvas_t* canvas)
@@ -337,8 +337,9 @@ static void pdf_canvas_draw_path(void* closure, const plutogfx_path_t* path, plu
     plutogfx_pdf_canvas_t* canvas = closure;
 
     plutogfx_output_stream_printf(canvas->stream, "q\n");
+    write_pdf_matrix(canvas->stream, matrix);
     pdf_canvas_add_paint(canvas, paint, matrix);
-    write_pdf_path(canvas->stream, path, fill_rule, matrix, PLUTOGFX_PDF_PATH_TYPE_FILL);
+    write_pdf_path(canvas->stream, path, fill_rule, PLUTOGFX_PDF_PATH_TYPE_FILL);
     plutogfx_output_stream_printf(canvas->stream, "Q\n");
 }
 
