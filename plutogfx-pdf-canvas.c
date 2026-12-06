@@ -247,13 +247,13 @@ static const char* to_pdf_blend_mode(plutogfx_blend_mode_t mode)
 
 static int pdf_canvas_add_gstate_object(plutogfx_pdf_canvas_t* canvas, plutogfx_blend_mode_t mode, float opacity, bool stroke)
 {
-    if(opacity == 1.f && mode == PLUTOGFX_BLEND_MODE_NORMAL) {
+    assert(opacity >= 0.f && opacity <= 1.f);
+    unsigned char alpha = lroundf(opacity * 255);
+    if(alpha == 255 && mode == PLUTOGFX_BLEND_MODE_NORMAL) {
         return 0;
     }
 
     int gstate = 0;
-
-    unsigned char alpha = lroundf(opacity * 255);
     for(int i = 0; i < canvas->gstate_entries.size; i++) {
         const pdf_gstate_entry_t* entry = &canvas->gstate_entries.data[i];
         if(entry->mode == mode && entry->alpha == alpha && entry->stroke == stroke) {
@@ -297,7 +297,7 @@ static int pdf_canvas_add_gstate_object(plutogfx_pdf_canvas_t* canvas, plutogfx_
     return gstate;
 }
 
-static void pdf_canvas_add_solid_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_color_t* color, plutogfx_blend_mode_t blend_mode, float opacity, bool stroke)
+static void pdf_canvas_set_solid_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_color_t* color, plutogfx_blend_mode_t blend_mode, float opacity, bool stroke)
 {
     plutogfx_output_stream_printf(canvas->stream,
                                   "%g %g %g %s\n" ,
@@ -309,11 +309,11 @@ static void pdf_canvas_add_solid_paint(plutogfx_pdf_canvas_t* canvas, const plut
     }
 }
 
-static void pdf_canvas_add_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix)
+static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix)
 {
     const bool stroke = paint->style == PLUTOGFX_PAINT_STYLE_STROKE;
     if(paint->shader == NULL) {
-        pdf_canvas_add_solid_paint(canvas, &paint->color, paint->blend_mode, paint->opacity, stroke);
+        pdf_canvas_set_solid_paint(canvas, &paint->color, paint->blend_mode, paint->opacity, stroke);
     } else {
         assert(false);
     }
@@ -323,7 +323,11 @@ static void pdf_canvas_add_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_p
         plutogfx_output_stream_printf(canvas->stream, "%d J\n", to_pdf_stroke_cap(paint->line_cap));
         plutogfx_output_stream_printf(canvas->stream, "%d j\n", to_pdf_stroke_join(paint->line_join));
         plutogfx_output_stream_printf(canvas->stream, "%g M\n", paint->miter_limit);
-        if(paint->dash_count > 0) {
+
+        float dash_length = 0;
+        for(int i = 0; i < paint->dash_count; i++)
+            dash_length += paint->dash_array[i];
+        if(isnormal(dash_length)) {
             plutogfx_output_stream_printf(canvas->stream, "[ ");
             for(int i = 0; i < paint->dash_count; i++)
                 plutogfx_output_stream_printf(canvas->stream, "%g ", paint->dash_array[i]);
@@ -336,10 +340,13 @@ static void pdf_canvas_draw_path(void* closure, const plutogfx_path_t* path, plu
 {
     plutogfx_pdf_canvas_t* canvas = closure;
 
+    const bool stroke = paint->style == PLUTOGFX_PAINT_STYLE_STROKE;
+    if(stroke && !isnormal(paint->line_width))
+        return;
     plutogfx_output_stream_printf(canvas->stream, "q\n");
     write_pdf_matrix(canvas->stream, matrix);
-    pdf_canvas_add_paint(canvas, paint, matrix);
-    write_pdf_path(canvas->stream, path, fill_rule, PLUTOGFX_PDF_PATH_TYPE_FILL);
+    pdf_canvas_set_paint(canvas, paint, matrix);
+    write_pdf_path(canvas->stream, path, fill_rule, stroke ? PLUTOGFX_PDF_PATH_TYPE_STROKE : PLUTOGFX_PDF_PATH_TYPE_FILL);
     plutogfx_output_stream_printf(canvas->stream, "Q\n");
 }
 
