@@ -1,4 +1,5 @@
 #include "plutogfx-path.h"
+#include "plutogfx-parser-utils.h"
 
 #include <assert.h>
 #include <math.h>
@@ -24,15 +25,13 @@ plutogfx_path_command_t plutogfx_path_iterator_next(plutogfx_path_iterator_t* it
     case PLUTOGFX_PATH_COMMAND_LINE_TO:
     case PLUTOGFX_PATH_COMMAND_CLOSE:
         points[0] = elements[1].point;
-        if(it->matrix)
-            plutogfx_matrix_map_points(it->matrix, points, points, 1);
+        if(it->matrix) plutogfx_matrix_map_points(it->matrix, points, points, 1);
         break;
     case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
         points[0] = elements[1].point;
         points[1] = elements[2].point;
         points[2] = elements[3].point;
-        if(it->matrix)
-            plutogfx_matrix_map_points(it->matrix, points, points, 3);
+        if(it->matrix) plutogfx_matrix_map_points(it->matrix, points, points, 3);
         break;
     }
 
@@ -58,17 +57,17 @@ plutogfx_path_t* plutogfx_path_reference(plutogfx_path_t* path)
     return path;
 }
 
+int plutogfx_path_get_reference_count(plutogfx_path_t* path)
+{
+    return plutogfx_get_reference_count(path);
+}
+
 void plutogfx_path_destroy(plutogfx_path_t* path)
 {
     if(plutogfx_destroy_reference(path)) {
         plutogfx_array_destroy(&path->elements);
         free(path);
     }
-}
-
-int plutogfx_path_get_reference_count(plutogfx_path_t* path)
-{
-    return plutogfx_get_reference_count(path);
 }
 
 int plutogfx_path_get_elements(plutogfx_path_t* path, const plutogfx_path_element_t** elements)
@@ -666,4 +665,204 @@ float plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t
 float plutogfx_path_length(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
 {
     return plutogfx_path_extents(path, matrix, NULL, true);
+}
+
+static inline bool parse_arc_flag(const char** begin, const char* end, bool* flag)
+{
+    if(plutogfx_skip_delim(begin, end, '0'))
+        *flag = 0;
+    else if(plutogfx_skip_delim(begin, end, '1'))
+        *flag = 1;
+    else
+        return false;
+    plutogfx_skip_ws_or_comma(begin, end, NULL);
+    return true;
+}
+
+static inline bool parse_path_coordinates(const char** begin, const char* end, float values[6], int offset, int count)
+{
+    for(int i = 0; i < count; i++) {
+        if(!plutogfx_parse_number(begin, end, values + offset + i))
+            return false;
+        plutogfx_skip_ws_or_comma(begin, end, NULL);
+    }
+
+    return true;
+}
+
+bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length)
+{
+    if(length == -1)
+        length = strlen(data);
+    const char* it = data;
+    const char* end = it + length;
+
+    float values[6];
+    bool flags[2];
+
+    float start_x = 0;
+    float start_y = 0;
+    float current_x = 0;
+    float current_y = 0;
+    float last_control_x = 0;
+    float last_control_y = 0;
+
+    char command = 0;
+    char last_command = 0;
+    plutogfx_skip_ws(&it, end);
+    while(it < end) {
+        if(PLUTOGFX_IS_ALPHA(*it)) {
+            command = *it++;
+            plutogfx_skip_ws(&it, end);
+        }
+
+        if(!last_command && !(command == 'M' || command == 'm'))
+            return false;
+        if(command == 'M' || command == 'm') {
+            if(!parse_path_coordinates(&it, end, values, 0, 2))
+                return false;
+            if(command == 'm') {
+                values[0] += current_x;
+                values[1] += current_y;
+            }
+
+            plutogfx_path_move_to(path, values[0], values[1]);
+            current_x = start_x = values[0];
+            current_y = start_y = values[1];
+            command = command == 'm' ? 'l' : 'L';
+        } else if(command == 'L' || command == 'l') {
+            if(!parse_path_coordinates(&it, end, values, 0, 2))
+                return false;
+            if(command == 'l') {
+                values[0] += current_x;
+                values[1] += current_y;
+            }
+
+            plutogfx_path_line_to(path, values[0], values[1]);
+            current_x = values[0];
+            current_y = values[1];
+        } else if(command == 'H' || command == 'h') {
+            if(!parse_path_coordinates(&it, end, values, 0, 1))
+                return false;
+            if(command == 'h') {
+                values[0] += current_x;
+            }
+
+            plutogfx_path_line_to(path, values[0], current_y);
+            current_x = values[0];
+        } else if(command == 'V' || command == 'v') {
+            if(!parse_path_coordinates(&it, end, values, 1, 1))
+                return false;
+            if(command == 'v') {
+                values[1] += current_y;
+            }
+
+            plutogfx_path_line_to(path, current_x, values[1]);
+            current_y = values[1];
+        } else if(command == 'Q' || command == 'q') {
+            if(!parse_path_coordinates(&it, end, values, 0, 4))
+                return false;
+            if(command == 'q') {
+                values[0] += current_x;
+                values[1] += current_y;
+                values[2] += current_x;
+                values[3] += current_y;
+            }
+
+            plutogfx_path_quad_to(path, values[0], values[1], values[2], values[3]);
+            last_control_x = values[0];
+            last_control_y = values[1];
+            current_x = values[2];
+            current_y = values[3];
+        } else if(command == 'C' || command == 'c') {
+            if(!parse_path_coordinates(&it, end, values, 0, 6))
+                return false;
+            if(command == 'c') {
+                values[0] += current_x;
+                values[1] += current_y;
+                values[2] += current_x;
+                values[3] += current_y;
+                values[4] += current_x;
+                values[5] += current_y;
+            }
+
+            plutogfx_path_cubic_to(path, values[0], values[1], values[2], values[3], values[4], values[5]);
+            last_control_x = values[2];
+            last_control_y = values[3];
+            current_x = values[4];
+            current_y = values[5];
+        } else if(command == 'T' || command == 't') {
+            if(last_command != 'Q' && last_command != 'q' && last_command != 'T' && last_command != 't') {
+                values[0] = current_x;
+                values[1] = current_y;
+            } else {
+                values[0] = 2 * current_x - last_control_x;
+                values[1] = 2 * current_y - last_control_y;
+            }
+
+            if(!parse_path_coordinates(&it, end, values, 2, 2))
+                return false;
+            if(command == 't') {
+                values[2] += current_x;
+                values[3] += current_y;
+            }
+
+            plutogfx_path_quad_to(path, values[0], values[1], values[2], values[3]);
+            last_control_x = values[0];
+            last_control_y = values[1];
+            current_x = values[2];
+            current_y = values[3];
+        } else if(command == 'S' || command == 's') {
+            if(last_command != 'C' && last_command != 'c' && last_command != 'S' && last_command != 's') {
+                values[0] = current_x;
+                values[1] = current_y;
+            } else {
+                values[0] = 2 * current_x - last_control_x;
+                values[1] = 2 * current_y - last_control_y;
+            }
+
+            if(!parse_path_coordinates(&it, end, values, 2, 4))
+                return false;
+            if(command == 's') {
+                values[2] += current_x;
+                values[3] += current_y;
+                values[4] += current_x;
+                values[5] += current_y;
+            }
+
+            plutogfx_path_cubic_to(path, values[0], values[1], values[2], values[3], values[4], values[5]);
+            last_control_x = values[2];
+            last_control_y = values[3];
+            current_x = values[4];
+            current_y = values[5];
+        } else if(command == 'A' || command == 'a') {
+            if(!parse_path_coordinates(&it, end, values, 0, 3)
+                || !parse_arc_flag(&it, end, &flags[0])
+                || !parse_arc_flag(&it, end, &flags[1])
+                || !parse_path_coordinates(&it, end, values, 3, 2)) {
+                return false;
+            }
+
+            if(command == 'a') {
+                values[3] += current_x;
+                values[4] += current_y;
+            }
+
+            plutogfx_path_arc_to(path, values[0], values[1], PLUTOGFX_DEG2RAD(values[2]), flags[0], flags[1], values[3], values[4]);
+            current_x = values[3];
+            current_y = values[4];
+        } else if(command == 'Z' || command == 'z') {
+            if(last_command == 'Z' || last_command == 'z')
+                return false;
+            plutogfx_path_close(path);
+            current_x = start_x;
+            current_y = start_y;
+        } else {
+            return false;
+        }
+
+        last_command = command;
+    }
+
+    return true;
 }

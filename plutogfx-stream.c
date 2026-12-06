@@ -1,0 +1,481 @@
+#include "plutogfx-stream.h"
+#include "plutogfx-array.h"
+
+#include <zlib.h>
+
+#include <stdio.h>
+#include <stdarg.h>
+#include <errno.h>
+#include <assert.h>
+#include <math.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
+
+static FILE* plutogfx_fopen(const char* filename, plutogfx_file_mode_t mode)
+{
+#ifdef _WIN32
+    wchar_t wfilename[1024];
+    MultiByteToWideChar(CP_UTF8, 0, filename, -1, wfilename, sizeof(wfilename) / sizeof(wchar_t));
+
+    return _wfopen(wfilename, mode == PLUTOGFX_FILE_MODE_READ ? L"rb" : L"wb");
+#else
+    return fopen(filename, mode == PLUTOGFX_FILE_MODE_READ ? "rb" : "wb");
+#endif
+}
+
+void* plutogfx_stream_fopen(const char* filename, plutogfx_file_mode_t mode)
+{
+    void* stream = plutogfx_fopen(filename, mode);
+    if(stream == NULL)
+        plutogfx_set_error_message("Failed to open '%s': %s", filename, strerror(errno));
+    return stream;
+}
+
+bool plutogfx_stream_fwrite(void* stream, const uint8_t* data, uint32_t length)
+{
+    return length == fwrite(data, 1, length, stream);
+}
+
+bool plutogfx_stream_fclose(void* stream)
+{
+    return fclose(stream) == 0;
+}
+
+bool plutogfx_read_file(const char* filename, uint8_t** data, uint32_t* length)
+{
+    void* stream = plutogfx_stream_fopen(filename, PLUTOGFX_FILE_MODE_READ);
+    if(stream == NULL) {
+        return false;
+    }
+
+    void* content = NULL;
+    long size = 0;
+    bool success = false;
+
+#ifndef _WIN32
+    struct stat st;
+    if(fstat(fileno(stream), &st) != 0)
+        goto cleanup;
+    if(S_ISDIR(st.st_mode)) {
+        errno = EISDIR;
+        goto cleanup;
+    }
+#endif
+
+    if(fseek(stream, 0, SEEK_END) != 0)
+        goto cleanup;
+    size = ftell(stream);
+    if(size == -1L)
+        goto cleanup;
+    if(fseek(stream, 0, SEEK_SET) != 0) {
+        goto cleanup;
+    }
+
+    content = malloc(size);
+    if(fread(content, 1, size, stream) == size) {
+        *data = content;
+        *length = size;
+        content = NULL;
+        success = true;
+    }
+
+cleanup:
+    if(!success)
+        plutogfx_set_error_message("Failed to read '%s': %s", filename, strerror(errno));
+    fclose(stream);
+    free(content);
+    return success;
+}
+
+void plutogfx_output_stream_init(plutogfx_output_stream_t* stream, plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure)
+{
+    stream->write_func = write_func;
+    stream->close_func = close_func;
+    stream->closure = closure;
+    stream->position = 0;
+    stream->closed = false;
+    stream->failed = false;
+}
+
+void plutogfx_output_stream_destroy(plutogfx_output_stream_t* stream)
+{
+    if(stream == NULL)
+        return;
+    plutogfx_output_stream_close(stream);
+    free(stream);
+}
+
+void plutogfx_output_stream_close(plutogfx_output_stream_t* stream)
+{
+    if(!stream->closed) {
+        if(stream->close_func && !stream->close_func(stream->closure)) {
+            if(!stream->failed) {
+                plutogfx_set_error_message("Failed to close output stream");
+                stream->failed = true;
+            }
+        }
+
+        stream->closed = true;
+    }
+}
+
+void plutogfx_output_stream_write(plutogfx_output_stream_t* stream, const void* data, uint32_t length)
+{
+    if(length && !stream->closed && !stream->failed && stream->write_func
+        && !stream->write_func(stream->closure, data, length)) {
+        plutogfx_set_error_message("Failed to write %u bytes to output stream", length);
+        stream->failed = true;
+    }
+
+    stream->position += length;
+}
+
+int plutogfx_output_stream_write_compressed(plutogfx_output_stream_t* stream, const uint8_t* data, uint32_t length, int level)
+{
+    assert(level >= -1 && level <= 9);
+    if(level == 0) {
+        plutogfx_output_stream_write(stream, data, length);
+        return length;
+    }
+
+    z_stream zs;
+    zs.zalloc = Z_NULL;
+    zs.zfree = Z_NULL;
+    zs.opaque = Z_NULL;
+
+    if(deflateInit(&zs, level) != Z_OK) {
+        assert(false);
+    }
+
+    zs.next_in = (Bytef*)data;
+    zs.avail_in = (uInt)length;
+
+    Bytef buffer[4096];
+    int total = 0;
+    int ret;
+
+    do {
+        zs.next_out = buffer;
+        zs.avail_out = sizeof(buffer);
+
+        ret = deflate(&zs, Z_FINISH);
+        if(ret != Z_OK && ret != Z_STREAM_END) {
+            assert(false);
+        }
+
+        int written = sizeof(buffer) - zs.avail_out;
+        plutogfx_output_stream_write(stream, buffer, written);
+        total += written;
+    } while(ret == Z_OK);
+
+    deflateEnd(&zs);
+    return total;
+}
+
+void plutogfx_output_stream_write_string(plutogfx_output_stream_t* stream, const char* value)
+{
+    plutogfx_output_stream_write(stream, value, strlen(value));
+}
+
+static char* plutogfx_output_stream_flush_buffer(plutogfx_output_stream_t* stream, char* begin, const char* end)
+{
+    plutogfx_output_stream_write(stream, begin, end - begin);
+    return begin;
+}
+
+void plutogfx_output_stream_write_pdf_string(plutogfx_output_stream_t* stream, const char* value)
+{
+    char buffer[256];
+    char* buf = buffer;
+    bool ascii = true;
+
+    for(const char* p = value; *p; ++p) {
+        uint8_t cc = *p;
+        if(cc < 32 || cc > 126) {
+            ascii = false;
+            break;
+        }
+    }
+
+    *buf++ = '(';
+    if(ascii) {
+        for(const char* p = value; *p; ++p) {
+            if(buf + 2 > buffer + sizeof(buffer))
+                buf = plutogfx_output_stream_flush_buffer(stream, buffer, buf);
+            if(*p == '(' || *p == ')' || *p == '\\')
+                *buf++ = '\\';
+            *buf++ = *p;
+        }
+    } else {
+        const char* p = "\xfe\xff";
+        while(*p)
+            *buf++ = *p++;
+        plutogfx_text_iterator_t it;
+        plutogfx_text_iterator_init(&it, value, -1, PLUTOGFX_TEXT_ENCODING_UTF8);
+        while(plutogfx_text_iterator_has_next(&it)) {
+            plutogfx_codepoint_t cc = plutogfx_text_iterator_next(&it);
+
+            uint16_t utf16[2];
+            int length = plutogfx_codepoint_to_utf16(cc, utf16);
+            for(int i = 0; i < length; i++) {
+                char part[2] = { (char)((utf16[i]) >> 8), (char)((utf16[i]) & 0xff) };
+                for(int j = 0; j < 2; j++) {
+                    if(buf + 2 > buffer + sizeof(buffer))
+                        buf = plutogfx_output_stream_flush_buffer(stream, buffer, buf);
+                    if(part[j] == '(' || part[j] == ')' || part[j] == '\\')
+                        *buf++ = '\\';
+                    *buf++ = part[j];
+                }
+            }
+        }
+    }
+
+    if(buf + 1 > buffer + sizeof(buffer))
+        buf = plutogfx_output_stream_flush_buffer(stream, buffer, buf);
+    *buf++ = ')';
+    plutogfx_output_stream_write(stream, buffer, buf - buffer);
+}
+
+void plutogfx_output_stream_write_integer(plutogfx_output_stream_t* stream, int value)
+{
+    char buffer[256];
+
+    char* buf = buffer;
+    if(value < 0) {
+        *(buf++) = '-';
+        value = -value;
+    }
+
+    char output[256];
+    int i = 0;
+    while(value) {
+        output[i] = '0' + (value % 10);
+        ++i;
+        value /= 10;
+    }
+
+    if(i == 0) {
+        *(buf++) = '0';
+    } else {
+        while(i) {
+            *(buf++) = output[--i];
+        }
+    }
+
+    plutogfx_output_stream_write(stream, buffer, buf - buffer);
+}
+
+void plutogfx_output_stream_write_double(plutogfx_output_stream_t* stream, double value)
+{
+    char buffer[256];
+
+    char* buf = buffer;
+    if(value < 0) {
+        *(buf++) = '-';
+        value = -value;
+    }
+
+    double val;
+    double frac = modf(value, &val);
+    unsigned int ival = val;
+
+    int ifrac = (int)(frac * 1000000000 + 0.5);
+    if(ifrac == 1000000000) {
+        ++ival;
+        ifrac = 0;
+    }
+
+    char output[256];
+    int i = 0;
+    while(ival) {
+        output[i] = '0' + (ival % 10);
+        ++i;
+        ival /= 10;
+    }
+
+    int fact = 100000000;
+    if(i == 0) {
+        *(buf++) = '0';
+    } else {
+        while(i) {
+            *(buf++) = output[--i];
+            fact /= 10;
+            ifrac /= 10;
+        }
+    }
+
+    if(ifrac) {
+        *(buf++) =  '.';
+        while(fact) {
+            *(buf++) = '0' + ((ifrac / fact) % 10);
+            fact /= 10;
+        }
+
+        while(buf[-1] == '0') {
+            buf--;
+        }
+    }
+
+    plutogfx_output_stream_write(stream, buffer, buf - buffer);
+}
+
+#define LENGTH_MODIFIER_LONG 0x100
+#define LENGTH_MODIFIER_LONG_LONG 0x200
+
+void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char* format, ...)
+{
+    char buffer[512];
+    char format_buffer[32];
+
+    va_list args;
+    va_start(args, format);
+
+    char* buf = buffer;
+    const char* fmt = format;
+    while(*fmt) {
+        if(buf == buffer + sizeof(buffer)) {
+            buf = plutogfx_output_stream_flush_buffer(stream, buffer, buf);
+        }
+
+        if(*fmt != '%') {
+            if(fmt[0] == '(' && fmt[1] == '%' && fmt[2] == 's' && fmt[3] == ')') {
+                buf = plutogfx_output_stream_flush_buffer(stream, buffer, buf);
+
+                plutogfx_output_stream_write_pdf_string(stream, va_arg(args, const char*));
+                fmt += 4;
+            } else {
+                *buf++ = *fmt++;
+            }
+
+            continue;
+        }
+
+        buf = plutogfx_output_stream_flush_buffer(stream, buffer, buf);
+
+        const char* format_start = fmt++;
+        while(*fmt >= '0' && *fmt <= '9') {
+            ++fmt;
+        }
+
+        int modifier = 0;
+        if(*fmt == 'l') {
+            modifier = LENGTH_MODIFIER_LONG;
+            ++fmt;
+            if(*fmt == 'l') {
+                modifier = LENGTH_MODIFIER_LONG_LONG;
+                ++fmt;
+            }
+        }
+
+        int format_length = fmt - format_start + 1;
+        assert(format_length < sizeof(format_buffer));
+        memcpy(format_buffer, format_start, format_length);
+        format_buffer[format_length] = '\0';
+
+        int specifier = *fmt | modifier;
+        ++fmt;
+
+        switch(specifier) {
+        case '%':
+            *buf++ = specifier;
+            break;
+        case 'c':
+            *buf++ = va_arg(args, int);
+            break;
+        case 'd':
+        case 'u':
+        case 'o':
+        case 'x':
+        case 'X':
+            buf += snprintf(buffer, sizeof(buffer), format_buffer, va_arg(args, int));
+            break;
+        case 'd' | LENGTH_MODIFIER_LONG:
+        case 'u' | LENGTH_MODIFIER_LONG:
+        case 'o' | LENGTH_MODIFIER_LONG:
+        case 'x' | LENGTH_MODIFIER_LONG:
+        case 'X' | LENGTH_MODIFIER_LONG:
+            buf += snprintf(buffer, sizeof(buffer), format_buffer, va_arg(args, long int));
+            break;
+        case 'd' | LENGTH_MODIFIER_LONG_LONG:
+        case 'u' | LENGTH_MODIFIER_LONG_LONG:
+        case 'o' | LENGTH_MODIFIER_LONG_LONG:
+        case 'x' | LENGTH_MODIFIER_LONG_LONG:
+        case 'X' | LENGTH_MODIFIER_LONG_LONG:
+            buf += snprintf(buffer, sizeof(buffer), format_buffer, va_arg(args, long long int));
+            break;
+        case 's':
+            plutogfx_output_stream_write_string(stream, va_arg(args, const char*));
+            break;
+        case 'f':
+        case 'g':
+            plutogfx_output_stream_write_double(stream, va_arg(args, double));
+            break;
+        default:
+            assert(false);
+        }
+    }
+
+    plutogfx_output_stream_write(stream, buffer, buf - buffer);
+    va_end(args);
+}
+
+plutogfx_output_stream_t* plutogfx_output_stream_create(plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure)
+{
+    plutogfx_output_stream_t* stream = malloc(sizeof(plutogfx_output_stream_t));
+    plutogfx_output_stream_init(stream, write_func, close_func, closure);
+    return stream;
+}
+
+plutogfx_output_stream_t* plutogfx_output_stream_create_for_file(const char* filename)
+{
+    void* stream = plutogfx_stream_fopen(filename, PLUTOGFX_FILE_MODE_WRITE);
+    if(stream == NULL)
+        return NULL;
+    return plutogfx_output_stream_create(plutogfx_stream_fwrite, plutogfx_stream_fclose, stream);
+}
+
+typedef struct {
+    plutogfx_output_stream_t base;
+    plutogfx_byte_array_t content;
+} plutogfx_memory_stream_t;
+
+static bool memory_stream_write(void* closure, const uint8_t* data, uint32_t length)
+{
+    plutogfx_memory_stream_t* stream = closure;
+    plutogfx_array_append_data(&stream->content, data, length);
+    return true;
+}
+
+static bool memory_stream_close(void* closure)
+{
+    plutogfx_memory_stream_t* stream = closure;
+    plutogfx_array_destroy(&stream->content);
+    return true;
+}
+
+plutogfx_output_stream_t* plutogfx_memory_stream_create(void)
+{
+    plutogfx_memory_stream_t* stream = malloc(sizeof(plutogfx_memory_stream_t));
+    plutogfx_output_stream_init(&stream->base, memory_stream_write, memory_stream_close, stream);
+    plutogfx_array_init(&stream->content);
+    return &stream->base;
+}
+
+int plutogfx_memory_stream_get_content(const plutogfx_output_stream_t* stream, uint8_t** data)
+{
+    plutogfx_memory_stream_t* memory_stream = (plutogfx_memory_stream_t*)(stream);
+    if(data)
+        *data = memory_stream->content.data;
+    return memory_stream->content.size;
+}
+
+void plutogfx_memory_stream_reset(plutogfx_output_stream_t* stream)
+{
+    plutogfx_memory_stream_t* memory_stream = (plutogfx_memory_stream_t*)(stream);
+    plutogfx_array_clear(&memory_stream->content);
+    stream->position = 0;
+}

@@ -1,7 +1,11 @@
-#include "plutogfx-private.h"
-
 #include <stdarg.h>
 #include <stdio.h>
+
+#if defined(_MSC_VER)
+#define PLUTOGFX_THREAD_LOCAL __declspec(thread)
+#else
+#define PLUTOGFX_THREAD_LOCAL __thread
+#endif
 
 static PLUTOGFX_THREAD_LOCAL char plutogfx_error_buffer[256];
 

@@ -27,13 +27,12 @@ void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type
 {
     plutogfx_init_reference(canvas);
     plutogfx_array_init(&canvas->states);
-    plutogfx_array_ensure(&canvas->states, 1);
     canvas->type = type;
     canvas->backend = backend;
+
+    plutogfx_array_ensure(&canvas->states, 1);
     canvas->states.data[0].extents = *extents;
     canvas->states.data[0].matrix = PLUTOGFX_IDENTITY_MATRIX;
-    canvas->states.data[0].clipping = false;
-    canvas->states.data[0].compositing = false;
     canvas->states.size += 1;
 }
 
@@ -93,9 +92,7 @@ static void plutogfx_canvas_save_state(plutogfx_canvas_t* canvas)
 
 static void plutogfx_canvas_restore_state(plutogfx_canvas_t* canvas)
 {
-    if(canvas->states.size > 1) {
-        canvas->states.size -= 1;
-    }
+    canvas->states.size -= 1;
 }
 
 void plutogfx_canvas_save(plutogfx_canvas_t* canvas)
@@ -106,6 +103,8 @@ void plutogfx_canvas_save(plutogfx_canvas_t* canvas)
 
 void plutogfx_canvas_restore(plutogfx_canvas_t* canvas)
 {
+    if(canvas->states.size == 1)
+        return;
     canvas->backend->restore(canvas);
     plutogfx_canvas_restore_state(canvas);
 }
@@ -118,6 +117,8 @@ void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_layer_
 
 void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas)
 {
+    if(canvas->states.size == 1)
+        return;
     canvas->backend->pop_layer(canvas);
     plutogfx_canvas_restore_state(canvas);
 }
@@ -128,10 +129,8 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
 
     plutogfx_rect_t extents;
     plutogfx_path_extents(path, &state->matrix, &extents, true);
-
     if(plutogfx_rect_intersect(&state->extents, &state->extents, &extents)) {
         canvas->backend->clip_path(canvas, path, clip_rule, &state->matrix);
-        state->clipping = true;
     }
 }
 

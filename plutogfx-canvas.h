@@ -2,7 +2,7 @@
 #define PLUTOGFX_CANVAS_H
 
 #include "plutogfx.h"
-#include "plutogfx-private.h"
+#include "plutogfx-ref-count.h"
 #include "plutogfx-array.h"
 
 typedef struct {
@@ -29,18 +29,16 @@ typedef struct {
 typedef struct {
     plutogfx_rect_t extents;
     plutogfx_matrix_t matrix;
-    bool clipping;
-    bool compositing;
 } plutogfx_canvas_state_t;
 
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_canvas_state_t, plutogfx_canvas_state_array_t);
 
-typedef struct plutogfx_canvas {
+struct _plutogfx_canvas {
     plutogfx_ref_count_t ref_count;
     plutogfx_canvas_type_t type;
     const plutogfx_canvas_backend_t* backend;
     plutogfx_canvas_state_array_t states;
-} plutogfx_canvas_t;
+};
 
 void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type, const plutogfx_rect_t* extents, const plutogfx_canvas_backend_t* backend);
 plutogfx_canvas_state_t* plutogfx_canvas_get_state(const plutogfx_canvas_t* canvas);

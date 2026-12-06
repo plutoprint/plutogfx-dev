@@ -1,6 +1,8 @@
 #include "plutogfx.h"
+#include "plutogfx-parser-utils.h"
 
 #include <math.h>
+#include <string.h>
 
 void plutogfx_matrix_init(plutogfx_matrix_t* matrix, float a, float b, float c, float d, float e, float f)
 {
@@ -141,4 +143,90 @@ void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix, const plutogfx_re
     dst->y = t;
     dst->w = r - l;
     dst->h = b - t;
+}
+
+static int parse_matrix_parameters(const char** begin, const char* end, float values[6], int required, int optional)
+{
+    if(!plutogfx_skip_ws_and_delim(begin, end, '('))
+        return 0;
+    int count = 0;
+    int max_count = required + optional;
+    bool has_trailing_comma = false;
+    for(; count < max_count; ++count) {
+        if(!plutogfx_parse_number(begin, end, values + count))
+            break;
+        plutogfx_skip_ws_or_comma(begin, end, &has_trailing_comma);
+    }
+
+    if(!has_trailing_comma && (count == required || count == max_count)
+        && plutogfx_skip_delim(begin, end, ')')) {
+        return count;
+    }
+
+    return 0;
+}
+
+bool plutogfx_matrix_parse(plutogfx_matrix_t* matrix, const char* data, int length)
+{
+    float values[6];
+    plutogfx_matrix_init_identity(matrix);
+    if(length == -1)
+        length = strlen(data);
+    const char* it = data;
+    const char* end = it + length;
+    bool has_trailing_comma = false;
+    plutogfx_skip_ws(&it, end);
+    while(it < end) {
+        if(plutogfx_skip_string(&it, end, "matrix")) {
+            int count = parse_matrix_parameters(&it, end, values, 6, 0);
+            if(count == 0)
+                return false;
+            plutogfx_matrix_t m = { values[0], values[1], values[2], values[3], values[4], values[5] };
+            plutogfx_matrix_multiply(matrix, &m, matrix);
+        } else if(plutogfx_skip_string(&it, end, "translate")) {
+            int count = parse_matrix_parameters(&it, end, values, 1, 1);
+            if(count == 0)
+                return false;
+            if(count == 1) {
+                plutogfx_matrix_translate(matrix, values[0], 0);
+            } else {
+                plutogfx_matrix_translate(matrix, values[0], values[1]);
+            }
+        } else if(plutogfx_skip_string(&it, end, "scale")) {
+            int count = parse_matrix_parameters(&it, end, values, 1, 1);
+            if(count == 0)
+                return false;
+            if(count == 1) {
+                plutogfx_matrix_scale(matrix, values[0], values[0]);
+            } else {
+                plutogfx_matrix_scale(matrix, values[0], values[1]);
+            }
+        } else if(plutogfx_skip_string(&it, end, "rotate")) {
+            int count = parse_matrix_parameters(&it, end, values, 1, 2);
+            if(count == 0)
+                return false;
+            if(count == 3)
+                plutogfx_matrix_translate(matrix, values[1], values[2]);
+            plutogfx_matrix_rotate(matrix, PLUTOGFX_DEG2RAD(values[0]));
+            if(count == 3) {
+                plutogfx_matrix_translate(matrix, -values[1], -values[2]);
+            }
+        } else if(plutogfx_skip_string(&it, end, "skewX")) {
+            int count = parse_matrix_parameters(&it, end, values, 1, 0);
+            if(count == 0)
+                return false;
+            plutogfx_matrix_shear(matrix, PLUTOGFX_DEG2RAD(values[0]), 0);
+        } else if(plutogfx_skip_string(&it, end, "skewY")) {
+            int count = parse_matrix_parameters(&it, end, values, 1, 0);
+            if(count == 0)
+                return false;
+            plutogfx_matrix_shear(matrix, 0, PLUTOGFX_DEG2RAD(values[0]));
+        } else {
+            return false;
+        }
+
+        plutogfx_skip_ws_or_comma(&it, end, &has_trailing_comma);
+    }
+
+    return !has_trailing_comma;
 }

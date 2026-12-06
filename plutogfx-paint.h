@@ -1,9 +1,10 @@
 #ifndef PLUTOGFX_PAINT_H
 #define PLUTOGFX_PAINT_H
 
-#include "plutogfx-private.h"
+#include "plutogfx.h"
+#include "plutogfx-ref-count.h"
 
-struct plutogfx_paint {
+struct _plutogfx_paint {
     plutogfx_ref_count_t ref_count;
     plutogfx_paint_type_t type;
 };
