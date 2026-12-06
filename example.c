@@ -11,7 +11,7 @@ int main(void)
 
     plutogfx_pdf_canvas_new_page(canvas, 595, 842, 96);
 
-    plutogfx_otsvg_document_t* document = plutogfx_otsvg_document_load_from_file("/home/sammycage/Projects/svgren-main/tests/unit/samples_data/3color.svg", -1, -1);
+    plutogfx_otsvg_document_t* document = plutogfx_otsvg_document_load_from_file("/home/sammycage/.face.icon", -1, -1);
     if(document == NULL) {
         printf("%s\n", plutogfx_get_error_message());
         return EXIT_FAILURE;

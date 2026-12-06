@@ -1815,6 +1815,7 @@ static void draw_shape(const element_t* element, const render_context_t* context
         plutogfx_fill_rule_t fill_rule = PLUTOGFX_FILL_RULE_NON_ZERO;
         parse_fill_rule(element, ATTR_FILL_RULE, &fill_rule);
 
+        plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
         plutogfx_canvas_draw_path(context->canvas, context->document->path, fill_rule, &fill_paint);
     }
 
@@ -1844,6 +1845,7 @@ static void draw_shape(const element_t* element, const render_context_t* context
         stroke_paint.dash_count = dash_array.size;
         stroke_paint.dash_offset = resolve_length(state, &dash_offset, 'o');
 
+        plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
         plutogfx_canvas_draw_path(context->canvas, context->document->path, PLUTOGFX_FILL_RULE_NON_ZERO, &stroke_paint);
     }
 
@@ -2289,8 +2291,13 @@ bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, c
         state.element = element;
     }
 
+    plutogfx_matrix_t canvas_matrix;
+    plutogfx_canvas_get_matrix(canvas, &canvas_matrix);
+    plutogfx_matrix_multiply(&state.matrix, &state.matrix, &canvas_matrix);
+
     render_context_t context = {document, canvas, current_color, palette_func, closure};
     render_element(state.element, &context, &state);
+    plutogfx_canvas_set_matrix(canvas, &canvas_matrix);
     return true;
 }
 
