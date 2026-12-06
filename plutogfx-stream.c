@@ -241,35 +241,6 @@ void plutogfx_output_stream_write_pdf_string(plutogfx_output_stream_t* stream, c
     plutogfx_output_stream_write(stream, buffer, buf - buffer);
 }
 
-void plutogfx_output_stream_write_integer(plutogfx_output_stream_t* stream, int value)
-{
-    char buffer[256];
-
-    char* buf = buffer;
-    if(value < 0) {
-        *(buf++) = '-';
-        value = -value;
-    }
-
-    char output[256];
-    int i = 0;
-    while(value) {
-        output[i] = '0' + (value % 10);
-        ++i;
-        value /= 10;
-    }
-
-    if(i == 0) {
-        *(buf++) = '0';
-    } else {
-        while(i) {
-            *(buf++) = output[--i];
-        }
-    }
-
-    plutogfx_output_stream_write(stream, buffer, buf - buffer);
-}
-
 static double power_of_ten(int exponent)
 {
     static const double powers[] = {
