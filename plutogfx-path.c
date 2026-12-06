@@ -1,4 +1,4 @@
-#include "plutogfx-private.h"
+#include "plutogfx-path.h"
 
 #include <assert.h>
 #include <math.h>
@@ -66,27 +66,27 @@ void plutogfx_path_destroy(plutogfx_path_t* path)
     }
 }
 
-int plutogfx_path_get_reference_count(const plutogfx_path_t* path)
+int plutogfx_path_get_reference_count(plutogfx_path_t* path)
 {
     return plutogfx_get_reference_count(path);
 }
 
-int plutogfx_path_get_elements(const plutogfx_path_t* path, const plutogfx_path_element_t** elements)
+int plutogfx_path_get_elements(plutogfx_path_t* path, const plutogfx_path_element_t** elements)
 {
     if(elements)
         *elements = path->elements.data;
     return path->elements.size;
 }
 
-static plutogfx_path_element_t* plutogfx_path_add_command(plutogfx_path_t* path, plutogfx_path_command_t command, int npoints)
+static plutogfx_path_element_t* plutogfx_path_add_command(plutogfx_path_t* path, plutogfx_path_command_t command, int num_points)
 {
-    const int length = npoints + 1;
+    const int length = num_points + 1;
     plutogfx_array_ensure(&path->elements, length);
     plutogfx_path_element_t* elements = plutogfx_array_end(&path->elements);
     elements->header.command = command;
     elements->header.length = length;
     path->elements.size += length;
-    path->num_points += npoints;
+    path->num_points += num_points;
     return elements + 1;
 }
 
@@ -479,7 +479,7 @@ void plutogfx_path_traverse_flatten(const plutogfx_path_t* path, const plutogfx_
 }
 
 typedef struct {
-    const float* dashes; int ndashes;
+    const float* dashes; int num_dashes;
     float start_phase; float phase;
     int start_index; int index;
     bool start_toggle; bool toggle;
@@ -488,12 +488,12 @@ typedef struct {
     void* closure;
 } dasher_t;
 
-static void dash_traverse_func(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int npoints)
+static void dash_traverse_func(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int num_points)
 {
     dasher_t* dasher = (dasher_t*)(closure);
     if(command == PLUTOGFX_PATH_COMMAND_MOVE_TO) {
         if(dasher->start_toggle)
-            dasher->traverse_func(dasher->closure, PLUTOGFX_PATH_COMMAND_MOVE_TO, points, npoints);
+            dasher->traverse_func(dasher->closure, PLUTOGFX_PATH_COMMAND_MOVE_TO, points, num_points);
         dasher->current_point = points[0];
         dasher->phase = dasher->start_phase;
         dasher->index = dasher->start_index;
@@ -508,8 +508,8 @@ static void dash_traverse_func(void* closure, plutogfx_path_command_t command, c
     float dy = p1.y - p0.y;
     float dist0 = sqrtf(dx*dx + dy*dy);
     float dist1 = 0.f;
-    while(dist0 - dist1 > dasher->dashes[dasher->index % dasher->ndashes] - dasher->phase) {
-        dist1 += dasher->dashes[dasher->index % dasher->ndashes] - dasher->phase;
+    while(dist0 - dist1 > dasher->dashes[dasher->index % dasher->num_dashes] - dasher->phase) {
+        dist1 += dasher->dashes[dasher->index % dasher->num_dashes] - dasher->phase;
         float a = dist1 / dist0;
         plutogfx_point_t p = { p0.x + a * dx, p0.y + a * dy };
         if(dasher->toggle) {
@@ -531,12 +531,12 @@ static void dash_traverse_func(void* closure, plutogfx_path_command_t command, c
     dasher->current_point = p1;
 }
 
-void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, float offset, const float* dashes, int ndashes, plutogfx_path_traverse_func_t traverse_func, void* closure)
+void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, const float* dashes, int num_dashes, float offset, plutogfx_path_traverse_func_t traverse_func, void* closure)
 {
     float dash_sum = 0.f;
-    for(int i = 0; i < ndashes; i++)
+    for(int i = 0; i < num_dashes; i++)
         dash_sum += dashes[i];
-    if(ndashes % 2 == 1)
+    if(num_dashes % 2 == 1)
         dash_sum *= 2.f;
     if(dash_sum <= 0.f) {
         plutogfx_path_traverse(path, matrix, traverse_func, closure);
@@ -545,14 +545,14 @@ void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_m
 
     dasher_t dasher;
     dasher.dashes = dashes;
-    dasher.ndashes = ndashes;
+    dasher.num_dashes = num_dashes;
     dasher.start_phase = fmodf(offset, dash_sum);
     if(dasher.start_phase < 0.f)
         dasher.start_phase += dash_sum;
     dasher.start_index = 0;
     dasher.start_toggle = true;
-    while(dasher.start_phase > 0.f && dasher.start_phase >= dasher.dashes[dasher.start_index % dasher.ndashes]) {
-        dasher.start_phase -= dashes[dasher.start_index % dasher.ndashes];
+    while(dasher.start_phase > 0.f && dasher.start_phase >= dasher.dashes[dasher.start_index % dasher.num_dashes]) {
+        dasher.start_phase -= dashes[dasher.start_index % dasher.num_dashes];
         dasher.start_toggle = !dasher.start_toggle;
         dasher.start_index++;
     }
@@ -573,7 +573,7 @@ plutogfx_path_t* plutogfx_path_clone(const plutogfx_path_t* path, const plutogfx
     return clone;
 }
 
-static void clone_traverse_func(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int npoints)
+static void clone_traverse_func(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int num_points)
 {
     plutogfx_path_t* path = (plutogfx_path_t*)(closure);
     switch(command) {
@@ -600,11 +600,11 @@ plutogfx_path_t* plutogfx_path_clone_flatten(const plutogfx_path_t* path, const 
     return clone;
 }
 
-plutogfx_path_t* plutogfx_path_clone_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, float offset, const float* dashes, int ndashes)
+plutogfx_path_t* plutogfx_path_clone_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, const float* dashes, int num_dashes, float offset)
 {
     plutogfx_path_t* clone = plutogfx_path_create();
     plutogfx_path_reserve(clone, path->elements.size + path->num_curves * 32);
-    plutogfx_path_traverse_dashed(path, matrix, offset, dashes, ndashes, clone_traverse_func, clone);
+    plutogfx_path_traverse_dashed(path, matrix, dashes, num_dashes, offset, clone_traverse_func, clone);
     return clone;
 }
 
@@ -618,7 +618,7 @@ typedef struct {
     float y2;
 } extents_calculator_t;
 
-static void extents_traverse_func(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int npoints)
+static void extents_traverse_func(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int num_points)
 {
     extents_calculator_t* calculator = (extents_calculator_t*)(closure);
     if(calculator->is_first_point) {
@@ -633,7 +633,7 @@ static void extents_traverse_func(void* closure, plutogfx_path_command_t command
         return;
     }
 
-    for(int i = 0; i < npoints; i++) {
+    for(int i = 0; i < num_points; i++) {
         calculator->x1 = plutogfx_minf(calculator->x1, points[i].x);
         calculator->y1 = plutogfx_minf(calculator->y1, points[i].y);
         calculator->x2 = plutogfx_maxf(calculator->x2, points[i].x);

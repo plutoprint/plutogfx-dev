@@ -1,83 +1,38 @@
 project('plutogfx', 'c',
-    version: '0.1.0',
+    version: '0.0.1',
     license: 'MIT',
-    meson_version: '>=0.64.0',
-    default_options: ['c_std=c99', 'warning_level=2']
+    meson_version: '>=1.3.0',
+    default_options: ['c_std=gnu11']
 )
 
-pixman_dep = dependency('pixman-1',
-    required: true,
-    version: '>=0.42.0',
-    default_options: ['default_library=static', 'tests=disabled', 'demos=disabled']
-)
-
-freetype_dep = dependency('freetype2',
-    required: true,
-    default_options: ['default_library=static', 'harfbuzz=disabled', 'brotli=disabled', 'bzip2=disabled', 'png=disabled', 'error_strings=true']
-)
-
-png_dep = dependency('libpng',
-    required: true,
-    default_options: ['default_library=static']
-)
-
-zlib_dep = dependency('zlib',
-    required: true,
-    default_options: ['default_library=static']
-)
-
-jpeg_dep = dependency('libturbojpeg',
-    required: true,
-    default_options: ['default_library=static', 'tests=disabled', 'turbojpeg=enabled'],
-    fallback: ['libjpeg-turbo', 'turbojpeg_dep']
-)
+plutogfx_deps = []
+plutogfx_compile_args = []
+plutogfx_c_args = []
 
 cc = meson.get_compiler('c')
-math_dep = cc.find_library('m', required: false)
 
-plutogfx_deps = [
-    pixman_dep,
-    freetype_dep,
-    png_dep,
-    zlib_dep,
-    jpeg_dep,
-    math_dep
-]
+math_dep = cc.find_library('m', required: false)
+if math_dep.found()
+    plutogfx_deps += [math_dep]
+endif
+
+plutogfx_deps += dependency('pixman-1', required: true)
+plutogfx_deps += dependency('libturbojpeg', required: true)
+plutogfx_deps += dependency('libpng', required: true)
+plutogfx_deps += dependency('zlib', required: true)
 
 plutogfx_sources = [
-    'source/plutogfx-error.c',
-    'source/plutogfx-matrix.c',
-    'source/plutogfx-path.c',
-    'source/plutogfx-paint.c',
-    'source/plutogfx-rect.c',
+    'plutogfx-canvas.c',
+    'plutogfx-error.c',
+    'plutogfx-matrix.c',
+    'plutogfx-paint.c',
+    'plutogfx-path.c',
+    'plutogfx-rect.c'
 ]
 
-plutogfx_c_args = ['-DPLUTOGFX_BUILD']
-plutogfx_c_args += cc.get_supported_arguments(
-    '-Wno-unused-parameter',
-    '-Wno-unused-function'
-)
-
-plutogfx_link_args = []
-if host_machine.system() == 'darwin'
-    plutogfx_link_args += ['-Wl,-exported_symbol,_plutogfx_*']
-else
-    plutogfx_link_args += cc.get_supported_link_arguments('-Wl,--exclude-libs,ALL')
-endif
-
-plutogfx_compile_args = []
-if get_option('default_library') == 'static'
-    plutogfx_compile_args += ['-DPLUTOGFX_BUILD_STATIC']
-    plutogfx_c_args += ['-DPLUTOGFX_BUILD_STATIC']
-endif
-
-plutogfx_lib = library('plutogfx', plutogfx_sources,
-    version: meson.project_version(),
+plutogfx_lib = static_library('plutogfx', plutogfx_sources,
     dependencies: plutogfx_deps,
-    c_args: plutogfx_c_args,
-    link_args: plutogfx_link_args,
-    gnu_symbol_visibility: 'hidden',
-    install: true
+    c_args: plutogfx_c_args
 )
 
 plutogfx_dep = declare_dependency(
@@ -85,22 +40,4 @@ plutogfx_dep = declare_dependency(
     compile_args: plutogfx_compile_args
 )
 
-meson.override_dependency('plutogfx', plutogfx_dep)
-install_headers('source/plutogfx.h', subdir: 'plutogfx')
-
-pkgmod = import('pkgconfig')
-pkgmod.generate(plutogfx_lib,
-    name: 'PlutoGFX',
-    description: '2D graphics library with image and PDF backends',
-    filebase: 'plutogfx',
-    subdirs: 'plutogfx',
-    extra_cflags: plutogfx_compile_args
-)
-
-if not get_option('examples').disabled()
-    subdir('examples')
-endif
-
-if not get_option('tests').disabled()
-    subdir('tests')
-endif
+executable('example', 'example.c', dependencies: plutogfx_dep)

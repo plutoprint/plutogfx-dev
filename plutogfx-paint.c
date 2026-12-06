@@ -1,4 +1,4 @@
-#include "plutogfx-private.h"
+#include "plutogfx-paint.h"
 
 #include <math.h>
 #include <stdint.h>

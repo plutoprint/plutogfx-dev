@@ -24,10 +24,10 @@ void plutogfx_matrix_init_scale(plutogfx_matrix_t* matrix, float sx, float sy)
     plutogfx_matrix_init(matrix, sx, 0, 0, sy, 0, 0);
 }
 
-void plutogfx_matrix_init_rotate(plutogfx_matrix_t* matrix, float radians)
+void plutogfx_matrix_init_rotate(plutogfx_matrix_t* matrix, float angle)
 {
-    float c = cosf(radians);
-    float s = sinf(radians);
+    float c = cosf(angle);
+    float s = sinf(angle);
     plutogfx_matrix_init(matrix, c, s, -s, c, 0, 0);
 }
 
@@ -50,10 +50,10 @@ void plutogfx_matrix_scale(plutogfx_matrix_t* matrix, float sx, float sy)
     plutogfx_matrix_multiply(matrix, &m, matrix);
 }
 
-void plutogfx_matrix_rotate(plutogfx_matrix_t* matrix, float radians)
+void plutogfx_matrix_rotate(plutogfx_matrix_t* matrix, float angle)
 {
     plutogfx_matrix_t m;
-    plutogfx_matrix_init_rotate(&m, radians);
+    plutogfx_matrix_init_rotate(&m, angle);
     plutogfx_matrix_multiply(matrix, &m, matrix);
 }
 
