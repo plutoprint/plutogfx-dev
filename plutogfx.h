@@ -84,14 +84,15 @@ typedef struct {
 
 #define PLUTOGFX_MAKE_COLOR(r, g, b, a) ((plutogfx_color_t){r, g, b, a})
 
-#define PLUTOGFX_BLACK_COLOR   PLUTOGFX_MAKE_COLOR(0, 0, 0, 1)
-#define PLUTOGFX_WHITE_COLOR   PLUTOGFX_MAKE_COLOR(1, 1, 1, 1)
-#define PLUTOGFX_RED_COLOR     PLUTOGFX_MAKE_COLOR(1, 0, 0, 1)
-#define PLUTOGFX_GREEN_COLOR   PLUTOGFX_MAKE_COLOR(0, 1, 0, 1)
-#define PLUTOGFX_BLUE_COLOR    PLUTOGFX_MAKE_COLOR(0, 0, 1, 1)
-#define PLUTOGFX_YELLOW_COLOR  PLUTOGFX_MAKE_COLOR(1, 1, 0, 1)
-#define PLUTOGFX_CYAN_COLOR    PLUTOGFX_MAKE_COLOR(0, 1, 1, 1)
-#define PLUTOGFX_MAGENTA_COLOR PLUTOGFX_MAKE_COLOR(1, 0, 1, 1)
+#define PLUTOGFX_TRANSPARENT_COLOR PLUTOGFX_MAKE_COLOR(0, 0, 0, 0)
+#define PLUTOGFX_BLACK_COLOR       PLUTOGFX_MAKE_COLOR(0, 0, 0, 1)
+#define PLUTOGFX_BLUE_COLOR        PLUTOGFX_MAKE_COLOR(0, 0, 1, 1)
+#define PLUTOGFX_GREEN_COLOR       PLUTOGFX_MAKE_COLOR(0, 1, 0, 1)
+#define PLUTOGFX_CYAN_COLOR        PLUTOGFX_MAKE_COLOR(0, 1, 1, 1)
+#define PLUTOGFX_RED_COLOR         PLUTOGFX_MAKE_COLOR(1, 0, 0, 1)
+#define PLUTOGFX_MAGENTA_COLOR     PLUTOGFX_MAKE_COLOR(1, 0, 1, 1)
+#define PLUTOGFX_YELLOW_COLOR      PLUTOGFX_MAKE_COLOR(1, 1, 0, 1)
+#define PLUTOGFX_WHITE_COLOR       PLUTOGFX_MAKE_COLOR(1, 1, 1, 1)
 
 void plutogfx_color_init_rgb(plutogfx_color_t* color, float r, float g, float b);
 void plutogfx_color_init_rgba(plutogfx_color_t* color, float r, float g, float b, float a);
@@ -259,6 +260,7 @@ typedef struct {
 } plutogfx_gradient_stop_t;
 
 typedef enum {
+    PLUTOGFX_SHADER_TYPE_COLOR,
     PLUTOGFX_SHADER_TYPE_LINEAR_GRADIENT,
     PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT,
     PLUTOGFX_SHADER_TYPE_IMAGE,
@@ -266,6 +268,8 @@ typedef enum {
 } plutogfx_shader_type_t;
 
 typedef struct _plutogfx_shader plutogfx_shader_t;
+
+plutogfx_shader_t* plutogfx_shader_create_color(const plutogfx_color_t* color);
 
 plutogfx_shader_t* plutogfx_shader_create_linear_gradient(float x1, float y1, float x2, float y2,
     const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);

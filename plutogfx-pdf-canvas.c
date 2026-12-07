@@ -612,6 +612,9 @@ static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_p
 {
     if(paint->shader == NULL) {
         pdf_canvas_set_solid_paint(canvas, &paint->color, paint->blend_mode, paint->opacity, stroke);
+    } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_COLOR) {
+        const plutogfx_color_shader_t* solid = (const plutogfx_color_shader_t*)(paint->shader);
+        pdf_canvas_set_solid_paint(canvas, &solid->color, paint->blend_mode, paint->opacity, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_LINEAR_GRADIENT || paint->shader->type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT) {
         const plutogfx_gradient_shader_t* gradient = (const plutogfx_gradient_shader_t*)(paint->shader);
         pdf_canvas_set_gradient_paint(canvas, gradient, matrix, paint->blend_mode, paint->opacity, stroke);
@@ -633,12 +636,20 @@ static void pdf_canvas_fill_path(void* closure, const plutogfx_path_t* path, plu
 
 static void pdf_canvas_set_stroke_data(plutogfx_pdf_canvas_t* canvas, const plutogfx_stroke_data_t* stroke_data)
 {
-    plutogfx_output_stream_printf(canvas->stream, "%g w\n", stroke_data->line_width);
-    plutogfx_output_stream_printf(canvas->stream, "%d J\n", to_pdf_stroke_cap(stroke_data->line_cap));
-    plutogfx_output_stream_printf(canvas->stream, "%d j\n", to_pdf_stroke_join(stroke_data->line_join));
-    plutogfx_output_stream_printf(canvas->stream, "%g M\n", stroke_data->miter_limit);
+    if(stroke_data->line_width != 1.f)
+        plutogfx_output_stream_printf(canvas->stream, "%g w\n", stroke_data->line_width);
+    if(stroke_data->line_cap != PLUTOGFX_LINE_CAP_BUTT)
+        plutogfx_output_stream_printf(canvas->stream, "%d J\n", to_pdf_stroke_cap(stroke_data->line_cap));
+    if(stroke_data->line_join != PLUTOGFX_LINE_JOIN_MITER)
+        plutogfx_output_stream_printf(canvas->stream, "%d j\n", to_pdf_stroke_join(stroke_data->line_join));
+    if(stroke_data->line_join == PLUTOGFX_LINE_JOIN_MITER && stroke_data->miter_limit != 10.f) {
+        plutogfx_output_stream_printf(canvas->stream, "%g M\n", stroke_data->miter_limit);
+    }
 
-    if(stroke_data->dash_count > 0) {
+    float dash_length = 0;
+    for(int i = 0; i < stroke_data->dash_count; i++)
+        dash_length += stroke_data->dash_array[i];
+    if(dash_length > 0) {
         plutogfx_output_stream_printf(canvas->stream, "[ ");
         for(int i = 0; i < stroke_data->dash_count; i++)
             plutogfx_output_stream_printf(canvas->stream, "%g ", stroke_data->dash_array[i]);

@@ -11,6 +11,11 @@ struct _plutogfx_shader {
 
 typedef struct {
     plutogfx_shader_t base;
+    plutogfx_color_t color;
+} plutogfx_color_shader_t;
+
+typedef struct {
+    plutogfx_shader_t base;
     float values[6];
     plutogfx_gradient_stop_t* stops;
     int nstops;

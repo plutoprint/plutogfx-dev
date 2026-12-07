@@ -1819,7 +1819,7 @@ static void draw_shape(const element_t* element, const render_context_t* context
         plutogfx_canvas_fill_path(context->canvas, context->document->path, fill_rule, &fill_paint);
     }
 
-    plutogfx_paint_t stroke_paint = {PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
+    plutogfx_paint_t stroke_paint = {PLUTOGFX_TRANSPARENT_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
     if(resolve_paint(state, context, &stroke, &stroke_paint)) {
         float stroke_opacity = 1.f;
         if(parse_number(element, ATTR_STROKE_OPACITY, &stroke_opacity, true, true)) {
