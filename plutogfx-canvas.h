@@ -16,8 +16,11 @@ typedef struct {
 
     void (*clip_path)(void* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule, const plutogfx_matrix_t* matrix);
 
-    void (*draw_path)(void* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix);
-    void (*draw_glyphs)(void* canvas, const plutogfx_glyph_run_t* run, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix);
+    void (*fill_path)(void* closure, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix);
+    void (*stroke_path)(void* closure, const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix);
+
+    void (*fill_glyphs)(void* closure, const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix);
+    void (*stroke_glyphs)(void* closure, const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint, const plutogfx_matrix_t* matrix);
 
     void (*add_link)(void* canvas, const char* url, const plutogfx_rect_t* extents, const plutogfx_matrix_t* matrix);
     void (*add_dest)(void* canvas, const char* name, const plutogfx_point_t* location, const plutogfx_matrix_t* matrix);

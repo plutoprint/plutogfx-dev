@@ -115,6 +115,20 @@ void plutogfx_canvas_restore(plutogfx_canvas_t* canvas)
     plutogfx_canvas_restore_state(canvas);
 }
 
+int plutogfx_canvas_get_save_count(const plutogfx_canvas_t* canvas)
+{
+    return canvas->states.size;
+}
+
+void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count)
+{
+    if(count < 1)
+        count = 1;
+    while(canvas->states.size > count) {
+        plutogfx_canvas_restore(canvas);
+    }
+}
+
 void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_layer_t* layer)
 {
     plutogfx_canvas_save_state(canvas);
@@ -140,8 +154,14 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
     }
 }
 
-void plutogfx_canvas_draw_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
+void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->draw_path(canvas, path, fill_rule, paint, &state->matrix);
+    canvas->backend->fill_path(canvas, path, fill_rule, paint, &state->matrix);
+}
+
+void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+{
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    canvas->backend->stroke_path(canvas, path, stroke_data, paint, &state->matrix);
 }

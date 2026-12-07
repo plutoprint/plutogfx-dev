@@ -1805,7 +1805,7 @@ static void draw_shape(const element_t* element, const render_context_t* context
     paint_t fill = {paint_type_color, {color_type_fixed, 0xFF000000}};
     parse_paint(element, ATTR_FILL, &fill);
 
-    plutogfx_paint_t fill_paint = {PLUTOGFX_PAINT_STYLE_FILL, PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
+    plutogfx_paint_t fill_paint = {PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
     if(resolve_paint(state, context, &fill, &fill_paint)) {
         float fill_opacity = 1.f;
         if(parse_number(element, ATTR_FILL_OPACITY, &fill_opacity, true, true)) {
@@ -1816,10 +1816,10 @@ static void draw_shape(const element_t* element, const render_context_t* context
         parse_fill_rule(element, ATTR_FILL_RULE, &fill_rule);
 
         plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-        plutogfx_canvas_draw_path(context->canvas, context->document->path, fill_rule, &fill_paint);
+        plutogfx_canvas_fill_path(context->canvas, context->document->path, fill_rule, &fill_paint);
     }
 
-    plutogfx_paint_t stroke_paint = {PLUTOGFX_PAINT_STYLE_STROKE, PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
+    plutogfx_paint_t stroke_paint = {PLUTOGFX_BLACK_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
     if(resolve_paint(state, context, &stroke, &stroke_paint)) {
         float stroke_opacity = 1.f;
         if(parse_number(element, ATTR_STROKE_OPACITY, &stroke_opacity, true, true)) {
@@ -1837,16 +1837,17 @@ static void draw_shape(const element_t* element, const render_context_t* context
             dashes[i] = resolve_length(state, dash_array.data + i, 'o');
         }
 
-        stroke_paint.line_width = resolve_length(state, &stroke_width, 'o');
-        stroke_paint.line_cap = line_cap;
-        stroke_paint.line_join = line_join;
-        stroke_paint.miter_limit = miter_limit;
-        stroke_paint.dash_array = dashes;
-        stroke_paint.dash_count = dash_array.size;
-        stroke_paint.dash_offset = resolve_length(state, &dash_offset, 'o');
+        plutogfx_stroke_data_t stroke_data;
+        stroke_data.line_width = resolve_length(state, &stroke_width, 'o');
+        stroke_data.line_cap = line_cap;
+        stroke_data.line_join = line_join;
+        stroke_data.miter_limit = miter_limit;
+        stroke_data.dash_array = dashes;
+        stroke_data.dash_count = dash_array.size;
+        stroke_data.dash_offset = resolve_length(state, &dash_offset, 'o');
 
         plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-        plutogfx_canvas_draw_path(context->canvas, context->document->path, PLUTOGFX_FILL_RULE_NON_ZERO, &stroke_paint);
+        plutogfx_canvas_stroke_path(context->canvas, context->document->path, &stroke_data, &stroke_paint);
     }
 
     plutogfx_shader_destroy(fill_paint.shader);

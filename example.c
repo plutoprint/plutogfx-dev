@@ -9,7 +9,7 @@ int main(void)
 
     plutogfx_pdf_canvas_set_compression_level(canvas, 0);
 
-    plutogfx_pdf_canvas_new_page(canvas, 595, 842, 96);
+    plutogfx_pdf_canvas_begin_page(canvas, 595, 842, 96);
 
     plutogfx_otsvg_document_t* document = plutogfx_otsvg_document_load_from_file("/home/sammycage/Projects/hello.svg", -1, -1);
     if(document == NULL) {
@@ -26,6 +26,7 @@ int main(void)
     }
 
     plutogfx_otsvg_document_destroy(document);
+    plutogfx_pdf_canvas_end_page(canvas);
     plutogfx_canvas_destroy(canvas);
     return 0;
 }

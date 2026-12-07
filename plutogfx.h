@@ -312,28 +312,21 @@ typedef enum {
     PLUTOGFX_LINE_JOIN_BEVEL
 } plutogfx_line_join_t;
 
-typedef enum {
-    PLUTOGFX_PAINT_STYLE_FILL,
-    PLUTOGFX_PAINT_STYLE_STROKE
-} plutogfx_paint_style_t;
-
 typedef struct {
-    plutogfx_paint_style_t style;
-
-    plutogfx_color_t color;
-    plutogfx_shader_t* shader;
-
-    float opacity;
-    plutogfx_blend_mode_t blend_mode;
-
     float line_width;
     plutogfx_line_cap_t line_cap;
     plutogfx_line_join_t line_join;
     float miter_limit;
-
     const float* dash_array;
     int dash_count;
     float dash_offset;
+} plutogfx_stroke_data_t;
+
+typedef struct {
+    plutogfx_color_t color;
+    plutogfx_shader_t* shader;
+    float opacity;
+    plutogfx_blend_mode_t blend_mode;
 } plutogfx_paint_t;
 
 typedef struct _plutogfx_font plutogfx_font_t;
@@ -402,13 +395,19 @@ void plutogfx_canvas_reset_matrix(plutogfx_canvas_t* canvas);
 void plutogfx_canvas_save(plutogfx_canvas_t* canvas);
 void plutogfx_canvas_restore(plutogfx_canvas_t* canvas);
 
+int plutogfx_canvas_get_save_count(const plutogfx_canvas_t* canvas);
+void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count);
+
 void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_layer_t* layer);
 void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas);
 
 void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule);
 
-void plutogfx_canvas_draw_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
-void plutogfx_canvas_draw_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* run, const plutogfx_paint_t* paint);
+void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
+void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
+
+void plutogfx_canvas_fill_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint);
+void plutogfx_canvas_stroke_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents);
 void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location);
@@ -423,7 +422,8 @@ typedef enum {
 plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_version_t version);
 plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_version_t version);
 
-void plutogfx_pdf_canvas_new_page(plutogfx_canvas_t* canvas, float width, float height, int resolution);
+void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, float height, int resolution);
+void plutogfx_pdf_canvas_end_page(plutogfx_canvas_t* canvas);
 void plutogfx_pdf_canvas_close(plutogfx_canvas_t* canvas);
 
 typedef enum {
