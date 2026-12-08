@@ -1735,7 +1735,7 @@ static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state, c
     float _fx = resolve_gradient_length(state, &fx, units, 'x');
     float _fy = resolve_gradient_length(state, &fy, units, 'y');
 
-    return plutogfx_shader_create_radial_gradient(_cx, _cy, _r, _fx, _fy, 0, stops.data, stops.size, spread, &transform);
+    return plutogfx_shader_create_radial_gradient(_cx, _cy, _r, _fx, _fy, stops.data, stops.size, spread, &transform);
 }
 
 static bool resolve_paint(render_state_t* state, const render_context_t* context, const paint_t* paint, plutogfx_paint_t* result)

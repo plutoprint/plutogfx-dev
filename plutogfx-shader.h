@@ -16,7 +16,7 @@ typedef struct {
 
 typedef struct {
     plutogfx_shader_t base;
-    float values[6];
+    float values[5];
     plutogfx_gradient_stop_t* stops;
     int nstops;
     plutogfx_tile_mode_t tile_mode;

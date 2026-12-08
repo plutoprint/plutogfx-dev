@@ -273,7 +273,7 @@ plutogfx_shader_t* plutogfx_shader_create_color(const plutogfx_color_t* color);
 
 plutogfx_shader_t* plutogfx_shader_create_linear_gradient(float x1, float y1, float x2, float y2,
     const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
-plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, float cr, float fx, float fy, float fr,
+plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, float r, float fx, float fy,
     const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
 
 plutogfx_shader_t* plutogfx_shader_create_for_image(plutogfx_image_t* image, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);

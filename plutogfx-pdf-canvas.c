@@ -419,14 +419,13 @@ static float radial_gradient_parameter(const plutogfx_gradient_shader_t* gradien
 {
     const float cdx = gradient->values[0] - gradient->values[3];
     const float cdy = gradient->values[1] - gradient->values[4];
-    const float dr = gradient->values[2] - gradient->values[5];
+    const float r = gradient->values[2];
     const float px = point->x - gradient->values[3];
     const float py = point->y - gradient->values[4];
-    const float fr = gradient->values[5];
 
-    const float a = cdx * cdx + cdy * cdy - dr * dr;
-    const float b = px * cdx + py * cdy + fr * dr;
-    const float c = px * px + py * py - fr * fr;
+    const float a = cdx * cdx + cdy * cdy - r * r;
+    const float b = px * cdx + py * cdy;
+    const float c = px * px + py * py;
     if(a == 0)
         return b == 0 ? 0 : c / (2 * b);
     const float discriminant = b * b - a * c;
@@ -437,15 +436,19 @@ static float radial_gradient_parameter(const plutogfx_gradient_shader_t* gradien
 }
 
 typedef struct {
-    float t0;
-    float t1;
-} gradient_range_t;
+    int first;
+    int last;
+} gradient_domain_t;
 
-static gradient_range_t gradient_parameter_range(const plutogfx_gradient_shader_t* gradient, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
+static gradient_domain_t gradient_shading_domain(const plutogfx_gradient_shader_t* gradient, const plutogfx_matrix_t* device_matrix, const plutogfx_rect_t* extents)
 {
+    if(gradient->tile_mode != PLUTOGFX_TILE_MODE_REPEAT && gradient->tile_mode != PLUTOGFX_TILE_MODE_REFLECT) {
+        return (gradient_domain_t){0, 1};
+    }
+
     plutogfx_matrix_t inverse;
-    if(!plutogfx_matrix_invert(matrix, &inverse))
-        return (gradient_range_t){0, 1};
+    if(!plutogfx_matrix_invert(device_matrix, &inverse))
+        return (gradient_domain_t){0, 1};
     const plutogfx_point_t corners[4] = {
         {extents->x, extents->y},
         {extents->x + extents->w, extents->y},
@@ -453,38 +456,33 @@ static gradient_range_t gradient_parameter_range(const plutogfx_gradient_shader_
         {extents->x + extents->w, extents->y + extents->h}
     };
 
-    gradient_range_t range = {INFINITY, -INFINITY};
+    const bool radial = gradient->base.type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT;
+    float t0 = INFINITY;
+    float t1 = -INFINITY;
     for(int i = 0; i < 4; i++) {
         plutogfx_point_t point;
         plutogfx_matrix_map_point(&inverse, corners + i, &point);
-        float t;
-        if(gradient->base.type == PLUTOGFX_SHADER_TYPE_LINEAR_GRADIENT) {
-            t = linear_gradient_parameter(gradient, &point);
-        } else {
-            t = radial_gradient_parameter(gradient, &point);
-        }
-
-        range.t0 = plutogfx_minf(range.t0, t);
-        range.t1 = plutogfx_maxf(range.t1, t);
+        const float t = radial ? radial_gradient_parameter(gradient, &point) : linear_gradient_parameter(gradient, &point);
+        t0 = plutogfx_minf(t0, t);
+        t1 = plutogfx_maxf(t1, t);
     }
 
-    return range;
+    if(radial)
+        t0 = 0;
+    int first = plutogfx_clampf(floorf(t0), -MAX_GRADIENT_PERIODS, MAX_GRADIENT_PERIODS);
+    int last = t0 + plutogfx_clampf(ceilf(t1) - t0, 1, MAX_GRADIENT_PERIODS);
+    return (gradient_domain_t){first, last};
 }
 
 static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, const plutogfx_gradient_shader_t* gradient,
-    const plutogfx_matrix_t* matrix, const plutogfx_matrix_t* device_matrix, const plutogfx_rect_t* extents, pdf_gradient_channel_t channel)
+    const plutogfx_matrix_t* matrix, const gradient_domain_t* domain, pdf_gradient_channel_t channel)
 {
     const bool radial = gradient->base.type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT;
+    const int first = domain->first;
+    const int last = domain->last;
 
     int function = pdf_canvas_write_gradient_function(canvas, gradient, channel);
-    int first = 0;
-    int last = 1;
     if(gradient->tile_mode == PLUTOGFX_TILE_MODE_REPEAT || gradient->tile_mode == PLUTOGFX_TILE_MODE_REFLECT) {
-        const gradient_range_t range = gradient_parameter_range(gradient, device_matrix, extents);
-
-        const float start = radial ? 0 : plutogfx_clampf(floorf(range.t0), -MAX_GRADIENT_PERIODS, MAX_GRADIENT_PERIODS);
-        first = start;
-        last = first + plutogfx_clampf(ceilf(range.t1) - start, 1, MAX_GRADIENT_PERIODS);
         function = pdf_canvas_write_repeated_function(canvas, function, first, last, gradient->tile_mode);
     }
 
@@ -504,12 +502,11 @@ static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, cons
     if(radial) {
         const float fx = gradient->values[3];
         const float fy = gradient->values[4];
-        const float fr = gradient->values[5];
-        plutogfx_output_stream_printf(canvas->output, "/Coords [%g %g %g %g %g %g]\n",
-                                      fx, fy, fr,
+        plutogfx_output_stream_printf(canvas->output, "/Coords [%g %g 0 %g %g %g]\n",
+                                      fx, fy,
                                       fx + last * (gradient->values[0] - fx),
                                       fy + last * (gradient->values[1] - fy),
-                                      fr + last * (gradient->values[2] - fr));
+                                      last * gradient->values[2]);
     } else {
         const float x1 = gradient->values[0];
         const float y1 = gradient->values[1];
@@ -533,9 +530,9 @@ static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, cons
 }
 
 static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const plutogfx_gradient_shader_t* gradient,
-    const plutogfx_matrix_t* device_matrix, const plutogfx_rect_t* extents)
+    const plutogfx_matrix_t* device_matrix, const gradient_domain_t* domain, const plutogfx_rect_t* extents)
 {
-    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, device_matrix, device_matrix, extents, PDF_GRADIENT_CHANNEL_ALPHA);
+    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, device_matrix, domain, PDF_GRADIENT_CHANNEL_ALPHA);
 
     const int length_object = pdf_canvas_request_object(canvas);
     const int form = pdf_canvas_begin_object(canvas, -1);
@@ -596,7 +593,9 @@ static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const p
     plutogfx_matrix_t pattern_matrix;
     plutogfx_matrix_multiply(&pattern_matrix, &device_matrix, &canvas->page_matrix);
 
-    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, &pattern_matrix, &device_matrix, &state->extents, PDF_GRADIENT_CHANNEL_COLOR);
+    const gradient_domain_t domain = gradient_shading_domain(gradient, &device_matrix, &state->extents);
+
+    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, &pattern_matrix, &domain, PDF_GRADIENT_CHANNEL_COLOR);
     plutogfx_array_append_data(&canvas->page_patterns, &pattern, 1);
     plutogfx_output_stream_printf(canvas->stream, stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n", pattern);
 
@@ -604,7 +603,7 @@ static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const p
     if(gstate)
         plutogfx_output_stream_printf(canvas->stream, "/G%d gs\n", gstate);
     if(gradient_has_alpha(gradient)) {
-        plutogfx_output_stream_printf(canvas->stream, "/G%d gs\n", pdf_canvas_write_gradient_mask(canvas, gradient, &device_matrix, &state->extents));
+        plutogfx_output_stream_printf(canvas->stream, "/G%d gs\n", pdf_canvas_write_gradient_mask(canvas, gradient, &device_matrix, &domain, &state->extents));
     }
 }
 

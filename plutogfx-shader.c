@@ -56,19 +56,18 @@ plutogfx_shader_t* plutogfx_shader_create_linear_gradient(float x1, float y1, fl
     return &gradient->base;
 }
 
-plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, float cr, float fx, float fy, float fr, const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix)
+plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, float r, float fx, float fy, const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix)
 {
     if(nstops <= 0 || !plutogfx_matrix_invert(matrix, NULL))
         return NULL;
-    if(nstops == 1 || (cr <= 0.f) || (cx == fx && cy == fy && cr == fr))
+    if(nstops == 1 || r <= 0.f)
         return plutogfx_shader_create_color(&stops[nstops - 1].color);
     plutogfx_gradient_shader_t* gradient = plutogfx_gradient_create(PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT, stops, nstops, tile_mode, matrix);
     gradient->values[0] = cx;
     gradient->values[1] = cy;
-    gradient->values[2] = cr;
+    gradient->values[2] = r;
     gradient->values[3] = fx;
     gradient->values[4] = fy;
-    gradient->values[5] = fr;
     return &gradient->base;
 }
 
