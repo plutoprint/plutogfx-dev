@@ -299,9 +299,7 @@ static int pdf_canvas_add_gstate_object(plutogfx_pdf_canvas_t* canvas, plutogfx_
         }
     }
 
-    plutogfx_array_ensure(&canvas->page_gstates, 1);
-    canvas->page_gstates.data[canvas->page_gstates.size] = gstate;
-    canvas->page_gstates.size += 1;
+    plutogfx_array_push(&canvas->page_gstates, gstate);
     return gstate;
 }
 
@@ -567,7 +565,7 @@ static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const p
                                   ">>\n",
                                   form);
     pdf_canvas_end_object(canvas);
-    plutogfx_array_append_data(&canvas->page_gstates, &gstate, 1);
+    plutogfx_array_push(&canvas->page_gstates, gstate);
     return gstate;
 }
 
@@ -596,7 +594,7 @@ static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const p
     const gradient_domain_t domain = gradient_shading_domain(gradient, &device_matrix, &state->extents);
 
     const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, &pattern_matrix, &domain, PDF_GRADIENT_CHANNEL_COLOR);
-    plutogfx_array_append_data(&canvas->page_patterns, &pattern, 1);
+    plutogfx_array_push(&canvas->page_patterns, pattern);
     plutogfx_output_stream_printf(canvas->stream, stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n", pattern);
 
     const int gstate = pdf_canvas_add_gstate_object(canvas, blend_mode, opacity, stroke);
@@ -696,9 +694,7 @@ static void pdf_canvas_add_link(void* closure, const char* url, const plutogfx_r
     plutogfx_output_stream_printf(canvas->output, ">>\n");
     pdf_canvas_end_object(canvas);
 
-    plutogfx_array_ensure(&canvas->page_annotations, 1);
-    canvas->page_annotations.data[canvas->page_annotations.size] = annotation;
-    canvas->page_annotations.size += 1;
+    plutogfx_array_push(&canvas->page_annotations, annotation);
 }
 
 static void pdf_canvas_add_dest(void* closure, const char* name, const plutogfx_point_t* location, const plutogfx_matrix_t* matrix)
@@ -1022,9 +1018,7 @@ void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, floa
     pdf_canvas->page_width = width;
     pdf_canvas->page_height = height;
 
-    plutogfx_array_ensure(&pdf_canvas->page_objects, 1);
-    pdf_canvas->page_objects.data[pdf_canvas->page_objects.size] = pdf_canvas_request_object(pdf_canvas);
-    pdf_canvas->page_objects.size += 1;
+    plutogfx_array_push(&pdf_canvas->page_objects, pdf_canvas_request_object(pdf_canvas));
 
     plutogfx_rect_t extents;
     plutogfx_rect_init_size(&extents, ceilf(width / scale), ceilf(height / scale));

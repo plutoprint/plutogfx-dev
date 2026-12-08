@@ -509,7 +509,7 @@ typedef struct {
 static bool memory_stream_write(void* closure, const uint8_t* data, uint32_t length)
 {
     plutogfx_memory_stream_t* stream = closure;
-    plutogfx_array_append_data(&stream->content, data, length);
+    plutogfx_array_append(&stream->content, data, length);
     return true;
 }
 

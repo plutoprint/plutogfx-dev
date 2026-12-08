@@ -91,9 +91,7 @@ void plutogfx_canvas_reset_matrix(plutogfx_canvas_t* canvas)
 
 static void plutogfx_canvas_save_state(plutogfx_canvas_t* canvas)
 {
-    plutogfx_array_ensure(&canvas->states, 1);
-    canvas->states.data[canvas->states.size] = canvas->states.data[canvas->states.size - 1];
-    canvas->states.size += 1;
+    plutogfx_array_push(&canvas->states, plutogfx_array_back(&canvas->states));
 }
 
 static void plutogfx_canvas_restore_state(plutogfx_canvas_t* canvas)

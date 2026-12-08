@@ -337,7 +337,7 @@ void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source
     if(source->elements.size == 0)
         return;
     if(matrix == NULL) {
-        plutogfx_array_append(&path->elements, &source->elements);
+        plutogfx_array_append(&path->elements, source->elements.data, source->elements.size);
         path->start_point = source->start_point;
         path->num_points += source->num_points;
         path->num_contours += source->num_contours;

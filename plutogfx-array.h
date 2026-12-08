@@ -48,7 +48,7 @@ PLUTOGFX_ARRAY_TYPEDEF(unsigned char, plutogfx_byte_array_t);
         (array)->size = new_size__; \
     } while (0)
 
-#define plutogfx_array_append_data(array, src, count) \
+#define plutogfx_array_append(array, src, count) \
     do { \
         int count__ = (count); \
         if(count__ > 0) { \
@@ -58,7 +58,12 @@ PLUTOGFX_ARRAY_TYPEDEF(unsigned char, plutogfx_byte_array_t);
         } \
     } while(0)
 
-#define plutogfx_array_append(array, other) plutogfx_array_append_data(array, (other)->data, (other)->size)
+#define plutogfx_array_push(array, value) \
+    do { \
+        plutogfx_array_ensure(array, 1); \
+        (array)->data[(array)->size] = (value); \
+        (array)->size += 1; \
+    } while(0)
 
 #define plutogfx_array_front(array) ((array)->data[0])
 #define plutogfx_array_back(array) ((array)->data[(array)->size - 1])
