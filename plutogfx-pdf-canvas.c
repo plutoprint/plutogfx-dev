@@ -832,14 +832,25 @@ static int pdf_canvas_write_catalog(plutogfx_pdf_canvas_t* canvas)
     return catalog;
 }
 
+static void write_pdf_info_entry(plutogfx_output_stream_t* output, const char* key, const char* value)
+{
+    if(value) {
+        plutogfx_output_stream_printf(output, "/%s (%s)\n", key, value);
+    }
+}
+
 static int pdf_canvas_write_info(plutogfx_pdf_canvas_t* canvas)
 {
     int info = pdf_canvas_begin_object(canvas, -1);
     plutogfx_output_stream_printf(canvas->output, "<<\n");
-    if(canvas->title)
-        plutogfx_output_stream_printf(canvas->output, "/Title (%s)\n", canvas->title);
-    if(canvas->author)
-        plutogfx_output_stream_printf(canvas->output, "/Author (%s)\n", canvas->author);
+    write_pdf_info_entry(canvas->output, "Title", canvas->title);
+    write_pdf_info_entry(canvas->output, "Author", canvas->author);
+    write_pdf_info_entry(canvas->output, "Subject", canvas->subject);
+    write_pdf_info_entry(canvas->output, "Keywords", canvas->keywords);
+    write_pdf_info_entry(canvas->output, "Creator", canvas->creator);
+    write_pdf_info_entry(canvas->output, "Producer", canvas->producer);
+    write_pdf_info_entry(canvas->output, "CreationDate", canvas->created);
+    write_pdf_info_entry(canvas->output, "ModDate", canvas->modified);
     plutogfx_output_stream_printf(canvas->output, ">>\n");
     pdf_canvas_end_object(canvas);
     return info;
@@ -1072,27 +1083,35 @@ void plutogfx_pdf_canvas_set_metadata(plutogfx_canvas_t* canvas, plutogfx_pdf_me
 
     switch(meta) {
     case PLUTOGFX_PDF_METADATA_TITLE:
+        free(pdf_canvas->title);
         pdf_canvas->title = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_AUTHOR:
+        free(pdf_canvas->author);
         pdf_canvas->author = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_SUBJECT:
+        free(pdf_canvas->subject);
         pdf_canvas->subject = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_KEYWORDS:
+        free(pdf_canvas->keywords);
         pdf_canvas->keywords = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_CREATOR:
+        free(pdf_canvas->creator);
         pdf_canvas->creator = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_PRODUCER:
+        free(pdf_canvas->producer);
         pdf_canvas->producer = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_CREATION_DATE:
+        free(pdf_canvas->created);
         pdf_canvas->created = strdup(value);
         break;
     case PLUTOGFX_PDF_METADATA_MODIFICATION_DATE:
+        free(pdf_canvas->modified);
         pdf_canvas->modified = strdup(value);
         break;
     }
