@@ -165,3 +165,19 @@ void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
     canvas->backend->stroke_path(canvas, path, stroke_data, paint, &state->matrix);
 }
+
+void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents)
+{
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    if(canvas->backend->add_link) {
+        canvas->backend->add_link(canvas, url, extents, &state->matrix);
+    }
+}
+
+void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location)
+{
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    if(canvas->backend->add_dest) {
+        canvas->backend->add_dest(canvas, name, location, &state->matrix);
+    }
+}

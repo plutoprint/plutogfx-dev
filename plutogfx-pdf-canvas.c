@@ -673,24 +673,24 @@ static void pdf_canvas_add_link(void* closure, const char* url, const plutogfx_r
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->stream == NULL)
         return;
-    float x1 = extents->x;
-    float y1 = extents->y;
-    float x2 = extents->x + extents->w;
-    float y2 = extents->y + extents->h;
+    plutogfx_matrix_t link_matrix;
+    plutogfx_matrix_multiply(&link_matrix, matrix, &canvas->page_matrix);
 
-    plutogfx_matrix_map(&canvas->page_matrix, x1, y1, &x1, &y1);
-    plutogfx_matrix_map(&canvas->page_matrix, x2, y2, &x2, &y2);
+    plutogfx_rect_t rect;
+    plutogfx_matrix_map_rect(&link_matrix, extents, &rect);
 
     int annotation = pdf_canvas_begin_object(canvas, -1);
     plutogfx_output_stream_printf(canvas->output, "<<\n/Type /Annot\n/Subtype /Link\n");
-    plutogfx_output_stream_printf(canvas->output, "/Rect [%g %g %g %g]\n", x1, y1, x2, y2);
+    plutogfx_output_stream_printf(canvas->output, "/Rect [%g %g %g %g]\n", rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
     plutogfx_output_stream_printf(canvas->output, "/Border [16 16 1]\n");
     if(url[0] == '#') {
-        plutogfx_output_stream_printf(canvas->output, "/Dest (%s)\n", url + 1);
+        plutogfx_output_stream_printf(canvas->output, "/Dest ");
+        plutogfx_output_stream_write_pdf_byte_string(canvas->output, url + 1);
+        plutogfx_output_stream_printf(canvas->output, "\n");
     } else {
-        plutogfx_output_stream_printf(canvas->output, "/A <<\n");
-        plutogfx_output_stream_printf(canvas->output, "/Type /Action\n/S /URI\n/URI (%s)\n", url);
-        plutogfx_output_stream_printf(canvas->output, ">>\n");
+        plutogfx_output_stream_printf(canvas->output, "/A <<\n/Type /Action\n/S /URI\n/URI ");
+        plutogfx_output_stream_write_pdf_uri_string(canvas->output, url);
+        plutogfx_output_stream_printf(canvas->output, "\n>>\n");
     }
 
     plutogfx_output_stream_printf(canvas->output, ">>\n");
@@ -710,7 +710,10 @@ static void pdf_canvas_add_dest(void* closure, const char* name, const plutogfx_
     pdf_named_dest_t* named_dest = plutogfx_array_end(&canvas->named_dests);
     named_dest->anchor_name = strdup(name);
     named_dest->page_object = plutogfx_array_back(&canvas->page_objects);
-    plutogfx_matrix_map_point(&canvas->page_matrix, location, &named_dest->location);
+
+    plutogfx_matrix_t dest_matrix;
+    plutogfx_matrix_multiply(&dest_matrix, matrix, &canvas->page_matrix);
+    plutogfx_matrix_map_point(&dest_matrix, location, &named_dest->location);
     canvas->named_dests.size += 1;
 }
 
@@ -786,9 +789,9 @@ static int pdf_canvas_write_dests_root(plutogfx_pdf_canvas_t* canvas)
         const pdf_named_dest_t* named_dest = &named_dests->data[i];
         if(prev_name && strcmp(prev_name, named_dest->anchor_name) == 0)
             continue;
-        plutogfx_output_stream_printf(canvas->output, "(%s) [%d 0 R /XYZ %f %f 0]\n",
-                                      named_dest->anchor_name, named_dest->page_object,
-                                      named_dest->location.x, named_dest->location.y);
+        plutogfx_output_stream_write_pdf_byte_string(canvas->output, named_dest->anchor_name);
+        plutogfx_output_stream_printf(canvas->output, " [%d 0 R /XYZ %g %g 0]\n",
+                                      named_dest->page_object, named_dest->location.x, named_dest->location.y);
         prev_name = named_dest->anchor_name;
     }
 
