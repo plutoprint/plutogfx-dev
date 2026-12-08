@@ -91,6 +91,11 @@ static void pdf_canvas_destroy(void* closure)
 
 static void write_pdf_matrix(plutogfx_output_stream_t* stream, const plutogfx_matrix_t* matrix)
 {
+    if(matrix->a == 1.f && matrix->b == 0.f && matrix->c == 0.f
+        && matrix->d == 1.f && matrix->e == 0.f && matrix->f == 0.f) {
+        return;
+    }
+
     plutogfx_output_stream_printf(stream, "%g %g %g %g %g %g cm\n", matrix->a, matrix->b, matrix->c, matrix->d, matrix->e, matrix->f);
 }
 
@@ -1006,19 +1011,18 @@ static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
 
 void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, float height, int resolution)
 {
-    plutogfx_pdf_canvas_t* pdf_canvas = (plutogfx_pdf_canvas_t*)(canvas);
-
     plutogfx_pdf_canvas_end_page(canvas);
-    assert(pdf_canvas->stream == NULL);
-    pdf_canvas->stream = plutogfx_memory_stream_create();
+
+    plutogfx_pdf_canvas_t* pdf_canvas = (plutogfx_pdf_canvas_t*)(canvas);
+    if(pdf_canvas->output->closed || width <= 0.f || height <= 0.f || resolution <= 0) {
+        return;
+    }
 
     const float scale = 72.f / resolution;
 
     plutogfx_matrix_init(&pdf_canvas->page_matrix, scale, 0, 0, -scale, 0, height);
     pdf_canvas->page_width = width;
     pdf_canvas->page_height = height;
-
-    plutogfx_array_push(&pdf_canvas->page_objects, pdf_canvas_request_object(pdf_canvas));
 
     plutogfx_rect_t extents;
     plutogfx_rect_init_size(&extents, ceilf(width / scale), ceilf(height / scale));
@@ -1027,17 +1031,23 @@ void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, floa
     canvas->states.data[0].extents = extents;
     canvas->states.data[0].matrix = PLUTOGFX_IDENTITY_MATRIX;
 
+    assert(pdf_canvas->stream == NULL);
+    pdf_canvas->stream = plutogfx_memory_stream_create();
     write_pdf_matrix(pdf_canvas->stream, &pdf_canvas->page_matrix);
+
+    plutogfx_array_push(&pdf_canvas->page_objects, pdf_canvas_request_object(pdf_canvas));
 }
 
 void plutogfx_pdf_canvas_end_page(plutogfx_canvas_t* canvas)
 {
-    plutogfx_pdf_canvas_t* pdf_canvas = (plutogfx_pdf_canvas_t*)(canvas);
-    if(pdf_canvas->stream == NULL)
-        return;
     plutogfx_canvas_restore_to_count(canvas, 1);
-    pdf_canvas_write_page(pdf_canvas);
 
+    plutogfx_pdf_canvas_t* pdf_canvas = (plutogfx_pdf_canvas_t*)(canvas);
+    if(pdf_canvas->stream == NULL) {
+        return;
+    }
+
+    pdf_canvas_write_page(pdf_canvas);
     plutogfx_output_stream_destroy(pdf_canvas->stream);
     pdf_canvas->stream = NULL;
 
