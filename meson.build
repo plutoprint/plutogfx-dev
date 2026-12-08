@@ -11,6 +11,10 @@ plutogfx_c_args = []
 
 cc = meson.get_compiler('c')
 
+if host_machine.endian() == 'big'
+    plutogfx_c_args += ['-DPLUTOGFX_BIG_ENDIAN']
+endif
+
 math_dep = cc.find_library('m', required: false)
 if math_dep.found()
     plutogfx_deps += [math_dep]

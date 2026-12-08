@@ -8,6 +8,7 @@ int main(void)
     plutogfx_canvas_t* canvas = plutogfx_pdf_canvas_create("hello.pdf", PLUTOGFX_PDF_VERSION_1_7);
 
     plutogfx_pdf_canvas_set_compression_level(canvas, 0);
+    plutogfx_pdf_canvas_set_metadata(canvas, PLUTOGFX_PDF_METADATA_PRODUCER, "Samuel Ugochukwu");
 
     plutogfx_pdf_canvas_begin_page(canvas, 595, 842, 96);
 

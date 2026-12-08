@@ -123,24 +123,26 @@ plutogfx_codepoint_t plutogfx_text_iterator_next(plutogfx_text_iterator_t* it)
         };
 
         const uint8_t* text = it->text;
-        uint8_t trailing_offset = trailing[text[it->index]];
-        uint32_t offset_value = offsets[trailing_offset];
-        while(trailing_offset > 0 && it->index < it->length - 1) {
-            codepoint += text[it->index++];
-            codepoint <<= 6;
-            trailing_offset--;
+        codepoint = text[it->index++];
+
+        int trailing_count = trailing[codepoint];
+        if(trailing_count > it->length - it->index) {
+            break;
         }
 
-        codepoint += text[it->index++];
+        uint32_t offset_value = offsets[trailing_count];
+        while(trailing_count-- > 0)
+            codepoint = (codepoint << 6) + text[it->index++];
         codepoint -= offset_value;
         break;
     } case PLUTOGFX_TEXT_ENCODING_UTF16: {
         const uint16_t* text = it->text;
         codepoint = text[it->index++];
-        if(((codepoint) & 0xfffffc00) == 0xd800) {
-            if(it->index < it->length && (((codepoint) & 0xfffffc00) == 0xdc00)) {
-                uint16_t trail = text[it->index++];
+        if((codepoint & 0xFC00) == 0xD800 && it->index < it->length) {
+            uint16_t trail = text[it->index];
+            if((trail & 0xFC00) == 0xDC00) {
                 codepoint = (codepoint << 10) + trail - ((0xD800u << 10) - 0x10000u + 0xDC00u);
+                it->index++;
             }
         }
 
