@@ -1742,26 +1742,23 @@ static bool resolve_paint(render_state_t* state, const render_context_t* context
 {
     if(paint->type == paint_type_none)
         return false;
-    if(paint->type == paint_type_color) {
-        result->color = resolve_color(context, state->element, &paint->color);
+    if(paint->type == paint_type_url) {
+        const element_t* ref = find_element(context->document, &paint->id);
+        if(ref) {
+            if(ref->id == TAG_LINEAR_GRADIENT)
+                result->shader = create_linear_gradient_shader(state, context, ref);
+            else if(ref->id == TAG_RADIAL_GRADIENT)
+                result->shader = create_radial_gradient_shader(state, context, ref);
+            if(result->shader) {
+                return true;
+            }
+        }
+    } else if(paint->type == paint_type_var && context->palette_func
+        && context->palette_func(context->closure, paint->id.data, paint->id.length, &result->color)) {
         return true;
     }
 
-    if(paint->type == paint_type_var) {
-        if(context->palette_func == NULL || !context->palette_func(context->closure, paint->id.data, paint->id.length, &result->color))
-            result->color = resolve_color(context, state->element, &paint->color);
-        return true;
-    }
-
-    const element_t* ref = find_element(context->document, &paint->id);
-    if(ref == NULL) {
-        result->color = resolve_color(context, state->element, &paint->color);
-    } else if(ref->id == TAG_LINEAR_GRADIENT) {
-        result->shader = create_linear_gradient_shader(state, context, ref);
-    } else if(ref->id == TAG_RADIAL_GRADIENT) {
-        result->shader = create_radial_gradient_shader(state, context, ref);
-    }
-
+    result->color = resolve_color(context, state->element, &paint->color);
     return true;
 }
 

@@ -197,7 +197,7 @@ static char* ensure_buffer(plutogfx_output_stream_t* stream, char* buffer, char*
     return buf;
 }
 
-static char* escape_byte(char* buf, char cc)
+static char* write_byte(char* buf, char cc)
 {
     if(cc == '(' || cc == ')' || cc == '\\') {
         *buf++ = '\\';
@@ -229,7 +229,7 @@ void plutogfx_output_stream_write_pdf_text_string(plutogfx_output_stream_t* stre
     if(ascii) {
         for(const char* p = value; *p; ++p) {
             buf = ensure_buffer(stream, buffer, buf, 2 + 1);
-            buf = escape_byte(buf, *p);
+            buf = write_byte(buf, *p);
         }
     } else {
         *buf++ = (char)(0xFE);
@@ -244,8 +244,8 @@ void plutogfx_output_stream_write_pdf_text_string(plutogfx_output_stream_t* stre
             int length = plutogfx_codepoint_to_utf16(cc, utf16);
             for(int i = 0; i < length; i++) {
                 buf = ensure_buffer(stream, buffer, buf, 4 + 1);
-                buf = escape_byte(buf, (char)(utf16[i] >> 8));
-                buf = escape_byte(buf, (char)(utf16[i] & 0xFF));
+                buf = write_byte(buf, (char)(utf16[i] >> 8));
+                buf = write_byte(buf, (char)(utf16[i] & 0xFF));
             }
         }
     }
@@ -269,7 +269,7 @@ void plutogfx_output_stream_write_pdf_byte_string(plutogfx_output_stream_t* stre
             *buf++ = '0' + ((cc >> 3) & 7);
             *buf++ = '0' + (cc & 7);
         } else {
-            buf = escape_byte(buf, *p);
+            buf = write_byte(buf, *p);
         }
     }
 
@@ -293,7 +293,7 @@ void plutogfx_output_stream_write_pdf_uri_string(plutogfx_output_stream_t* strea
             *buf++ = hex[cc >> 4];
             *buf++ = hex[cc & 15];
         } else {
-            buf = escape_byte(buf, *p);
+            buf = write_byte(buf, *p);
         }
     }
 
