@@ -742,8 +742,6 @@ static void pdf_canvas_write_header(plutogfx_pdf_canvas_t* canvas)
         "1.7"
     };
 
-    plutogfx_array_resize(&canvas->xref_positions, 1, canvas->output->position);
-
     plutogfx_output_stream_printf(canvas->output, "%%PDF-%s\n", versions[canvas->version]);
     plutogfx_output_stream_printf(canvas->output, "%%%c%c%c%c\n", 240, 159, 140, 145);
 
@@ -854,15 +852,14 @@ static void pdf_canvas_write_trailer(plutogfx_pdf_canvas_t* canvas)
     int catalog = pdf_canvas_write_catalog(canvas);
     int info = pdf_canvas_write_info(canvas);
 
-    plutogfx_int_array_t* xref_positions = &canvas->xref_positions;
-    plutogfx_array_resize(xref_positions, xref_positions->size + 1 , canvas->output->position);
+    const plutogfx_int_array_t* xref_positions = &canvas->xref_positions;
+    const int startxref = canvas->output->position;
     plutogfx_output_stream_printf(canvas->output,
                                   "xref\n"
                                   "0 %d\n"
-                                  "%010d 65535 f \n",
-                                  xref_positions->size - 1,
-                                  xref_positions->data[0]);
-    for(int i = 1; i < xref_positions->size - 1; i++)
+                                  "0000000000 65535 f \n",
+                                  xref_positions->size);
+    for(int i = 1; i < xref_positions->size; i++)
         plutogfx_output_stream_printf(canvas->output, "%010d 00000 n \n", xref_positions->data[i]);
     plutogfx_output_stream_printf(canvas->output,
                                   "trailer\n"
@@ -874,8 +871,7 @@ static void pdf_canvas_write_trailer(plutogfx_pdf_canvas_t* canvas)
                                   "startxref\n"
                                   "%d\n"
                                   "%%%%EOF\n",
-                                  xref_positions->size - 1, catalog, info,
-                                  xref_positions->data[xref_positions->size - 1]);
+                                  xref_positions->size, catalog, info, startxref);
 }
 
 static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, plutogfx_pdf_version_t version)
