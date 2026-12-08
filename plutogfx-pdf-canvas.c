@@ -943,7 +943,6 @@ static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
     int contents = pdf_canvas_request_object(canvas);
     int contents_length = pdf_canvas_request_object(canvas);
     int resources = pdf_canvas_request_object(canvas);
-    int annots = pdf_canvas_request_object(canvas);
 
     pdf_canvas_begin_object(canvas, page_object);
     plutogfx_output_stream_printf(canvas->output,
@@ -952,36 +951,39 @@ static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
                                   "/Parent %d 0 R\n"
                                   "/Contents %d 0 R\n"
                                   "/Resources %d 0 R\n"
-                                  "/Annots %d 0 R\n"
                                   "/MediaBox [0 0 %g %g]\n"
                                   "/TrimBox [0 0 %g %g]\n",
-                                  canvas->page_root, contents, resources, annots,
+                                  canvas->page_root, contents, resources,
                                   canvas->page_width, canvas->page_height,
                                   canvas->page_width, canvas->page_height);
+    if(canvas->page_annotations.size > 0) {
+        plutogfx_output_stream_printf(canvas->output, "/Annots [");
+        for(int i = 0; i < canvas->page_annotations.size; i++)
+            plutogfx_output_stream_printf(canvas->output, " %d 0 R", canvas->page_annotations.data[i]);
+        plutogfx_output_stream_printf(canvas->output, " ]\n");
+    }
+
     plutogfx_output_stream_printf(canvas->output, ">>\n");
     pdf_canvas_end_object(canvas);
 
     pdf_canvas_begin_object(canvas, resources);
     plutogfx_output_stream_printf(canvas->output, "<<\n");
 
-    plutogfx_output_stream_printf(canvas->output, "/ExtGState <<\n");
-    for(int i = 0; i < canvas->page_gstates.size; i++)
-        plutogfx_output_stream_printf(canvas->output, "/G%d %d 0 R\n", canvas->page_gstates.data[i], canvas->page_gstates.data[i]);
-    plutogfx_output_stream_printf(canvas->output, ">>\n");
+    if(canvas->page_gstates.size > 0) {
+        plutogfx_output_stream_printf(canvas->output, "/ExtGState <<\n");
+        for(int i = 0; i < canvas->page_gstates.size; i++)
+            plutogfx_output_stream_printf(canvas->output, "/G%d %d 0 R\n", canvas->page_gstates.data[i], canvas->page_gstates.data[i]);
+        plutogfx_output_stream_printf(canvas->output, ">>\n");
+    }
 
-    plutogfx_output_stream_printf(canvas->output, "/Pattern <<\n");
-    for(int i = 0; i < canvas->page_patterns.size; i++)
-        plutogfx_output_stream_printf(canvas->output, "/P%d %d 0 R\n", canvas->page_patterns.data[i], canvas->page_patterns.data[i]);
-    plutogfx_output_stream_printf(canvas->output, ">>\n");
+    if(canvas->page_patterns.size > 0) {
+        plutogfx_output_stream_printf(canvas->output, "/Pattern <<\n");
+        for(int i = 0; i < canvas->page_patterns.size; i++)
+            plutogfx_output_stream_printf(canvas->output, "/P%d %d 0 R\n", canvas->page_patterns.data[i], canvas->page_patterns.data[i]);
+        plutogfx_output_stream_printf(canvas->output, ">>\n");
+    }
 
     plutogfx_output_stream_printf(canvas->output, ">>\n");
-    pdf_canvas_end_object(canvas);
-
-    pdf_canvas_begin_object(canvas, annots);
-    plutogfx_output_stream_printf(canvas->output, "[\n");
-    for(int i = 0; i < canvas->page_annotations.size; i++)
-        plutogfx_output_stream_printf(canvas->output, "%d 0 R\n", canvas->page_annotations.data[i]);
-    plutogfx_output_stream_printf(canvas->output, "]\n");
     pdf_canvas_end_object(canvas);
 
     pdf_canvas_begin_object(canvas, contents);
@@ -994,7 +996,7 @@ static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
     plutogfx_output_stream_printf(canvas->output, ">>\n");
 
     uint8_t* content;
-    uint32_t length = plutogfx_memory_stream_get_content(canvas->stream, &content);
+    int length = plutogfx_memory_stream_get_content(canvas->stream, &content);
 
     plutogfx_output_stream_printf(canvas->output, "stream\n");
     length = plutogfx_output_stream_write_compressed(canvas->output, content, length, canvas->compression_level);
