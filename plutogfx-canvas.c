@@ -36,7 +36,7 @@ void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type
     canvas->states.size += 1;
 }
 
-plutogfx_canvas_state_t* plutogfx_canvas_get_state(const plutogfx_canvas_t *canvas)
+static plutogfx_canvas_state_t* plutogfx_canvas_get_state(const plutogfx_canvas_t *canvas)
 {
     return &canvas->states.data[canvas->states.size - 1];
 }
@@ -148,27 +148,27 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
     plutogfx_rect_t extents;
     plutogfx_path_extents(path, &state->matrix, &extents, true);
     if(plutogfx_rect_intersect(&state->extents, &state->extents, &extents)) {
-        canvas->backend->clip_path(canvas, path, clip_rule, &state->matrix);
+        canvas->backend->clip_path(canvas, state, path, clip_rule);
     }
 }
 
 void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->fill_path(canvas, path, fill_rule, paint, &state->matrix);
+    canvas->backend->fill_path(canvas, state, path, fill_rule, paint);
 }
 
 void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->stroke_path(canvas, path, stroke_data, paint, &state->matrix);
+    canvas->backend->stroke_path(canvas, state, path, stroke_data, paint);
 }
 
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
     if(canvas->backend->add_link) {
-        canvas->backend->add_link(canvas, url, extents, &state->matrix);
+        canvas->backend->add_link(canvas, state, url, extents);
     }
 }
 
@@ -176,6 +176,6 @@ void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
     if(canvas->backend->add_dest) {
-        canvas->backend->add_dest(canvas, name, location, &state->matrix);
+        canvas->backend->add_dest(canvas, state, name, location);
     }
 }
