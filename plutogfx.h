@@ -238,12 +238,12 @@ bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length);
 typedef struct _plutogfx_image plutogfx_image_t;
 
 plutogfx_image_t* plutogfx_image_create(int width, int height);
+plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure);
+plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure);
 
 plutogfx_image_t* plutogfx_image_reference(plutogfx_image_t* image);
 int plutogfx_image_get_reference_count(const plutogfx_image_t* image);
 void plutogfx_image_destroy(plutogfx_image_t* image);
-
-plutogfx_image_t* plutogfx_image_load_from_data(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure);
 
 uint8_t* plutogfx_image_get_data(const plutogfx_image_t* image);
 int plutogfx_image_get_width(const plutogfx_image_t* image);
