@@ -2208,6 +2208,8 @@ static uint8_t* decode_base64(const char* data, int length, uint32_t* output_len
     bool padding = false;
 
     uint8_t* output = malloc(length / 4 * 3 + 3);
+    if(output == NULL)
+        return NULL;
     for(int i = 0; i < length; i++) {
         char cc = data[i];
         if(PLUTOGFX_IS_WS(cc))
@@ -2260,12 +2262,13 @@ static plutogfx_image_t* load_image(const element_t* element)
     uint8_t* data = decode_base64(it, end - it, &length);
     if(data == NULL)
         return NULL;
-    if(length >= 8 && memcmp(data, "\x89PNG\r\n\x1A\n", 8) == 0)
-        return plutogfx_image_create_from_png(data, length, free, data);
     if(length >= 3 && memcmp(data, "\xFF\xD8\xFF", 3) == 0)
         return plutogfx_image_create_from_jpeg(data, length, free, data);
+    plutogfx_image_t* image = NULL;
+    if(length >= 8 && memcmp(data, "\x89PNG\r\n\x1A\n", 8) == 0)
+        image = plutogfx_image_create_from_png(data, length);
     free(data);
-    return NULL;
+    return image;
 }
 
 static void transform_view_rect(const view_position_t* position, plutogfx_rect_t* dst_rect, plutogfx_rect_t* src_rect)

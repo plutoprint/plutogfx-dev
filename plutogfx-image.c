@@ -17,17 +17,16 @@
 
 #define PLUTOGFX_MAX_IMAGE_SIZE 32767
 
-static plutogfx_image_t* plutogfx_image_create_for_pixman(pixman_image_t* pixman, const uint8_t* mime_data, uint32_t mime_length,
-    plutogfx_mime_type_t mime_type, plutogfx_destroy_func_t destroy_func, void* closure)
+static plutogfx_image_t* plutogfx_image_create_for_pixman(pixman_image_t* pixman)
 {
     plutogfx_image_t* image = malloc(sizeof(plutogfx_image_t));
     plutogfx_init_reference(image);
     image->pixman = pixman;
-    image->mime_data = mime_data;
-    image->mime_length = mime_length;
-    image->mime_type = mime_type;
-    image->destroy_func = destroy_func;
-    image->closure = closure;
+    image->jpeg_data = NULL;
+    image->jpeg_length = 0;
+    image->jpeg_colorspace = PLUTOGFX_COLORSPACE_UNKNOWN;
+    image->destroy_func = NULL;
+    image->closure = NULL;
     return image;
 }
 
@@ -48,7 +47,7 @@ plutogfx_image_t* plutogfx_image_create(int width, int height)
     pixman_image_t* pixman = create_pixman_image(width, height, true);
     if(pixman == NULL)
         return NULL;
-    return plutogfx_image_create_for_pixman(pixman, NULL, 0, PLUTOGFX_MIME_TYPE_NONE, NULL, NULL);
+    return plutogfx_image_create_for_pixman(pixman);
 }
 
 static void premultiply_argb(uint8_t* pixels, int width, int height, int stride)
@@ -104,19 +103,27 @@ static pixman_image_t* decode_png(const uint8_t* data, uint32_t length)
     return pixman;
 }
 
-plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure)
+plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length)
 {
     pixman_image_t* pixman = decode_png(data, length);
-    if(pixman == NULL) {
-        if(destroy_func)
-            destroy_func(closure);
+    if(pixman == NULL)
         return NULL;
-    }
-
-    return plutogfx_image_create_for_pixman(pixman, data, length, PLUTOGFX_MIME_TYPE_PNG, destroy_func, closure);
+    return plutogfx_image_create_for_pixman(pixman);
 }
 
-static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
+static plutogfx_colorspace_t to_plutogfx_colorspace(int colorspace)
+{
+    switch(colorspace) {
+    case TJCS_GRAY:
+        return PLUTOGFX_COLORSPACE_GRAY;
+    case TJCS_YCbCr:
+        return PLUTOGFX_COLORSPACE_RGB;
+    default:
+        return PLUTOGFX_COLORSPACE_UNKNOWN;
+    }
+}
+
+static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogfx_colorspace_t* colorspace)
 {
     tjhandle tj = tjInitDecompress();
     if(tj == NULL) {
@@ -124,8 +131,8 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
         return NULL;
     }
 
-    int width, height, subsamp, colorspace;
-    if(tjDecompressHeader3(tj, data, length, &width, &height, &subsamp, &colorspace) == -1) {
+    int width, height, jpeg_subsamp, jpeg_colorspace;
+    if(tjDecompressHeader3(tj, data, length, &width, &height, &jpeg_subsamp, &jpeg_colorspace) == -1) {
         plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
         tjDestroy(tj);
         return NULL;
@@ -147,19 +154,28 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
         return NULL;
     }
 
+    *colorspace = to_plutogfx_colorspace(jpeg_colorspace);
     return pixman;
 }
 
 plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure)
 {
-    pixman_image_t* pixman = decode_jpeg(data, length);
+    plutogfx_colorspace_t colorspace = PLUTOGFX_COLORSPACE_UNKNOWN;
+
+    pixman_image_t* pixman = decode_jpeg(data, length, &colorspace);
     if(pixman == NULL) {
         if(destroy_func)
             destroy_func(closure);
         return NULL;
     }
 
-    return plutogfx_image_create_for_pixman(pixman, data, length, PLUTOGFX_MIME_TYPE_JPEG, destroy_func, closure);
+    plutogfx_image_t* image = plutogfx_image_create_for_pixman(pixman);
+    image->jpeg_data = data;
+    image->jpeg_length = length;
+    image->jpeg_colorspace = colorspace;
+    image->destroy_func = destroy_func;
+    image->closure = closure;
+    return image;
 }
 
 plutogfx_image_t* plutogfx_image_reference(plutogfx_image_t* image)
