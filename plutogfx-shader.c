@@ -22,7 +22,8 @@ plutogfx_shader_t* plutogfx_shader_create_color(const plutogfx_color_t* color)
 }
 
 static plutogfx_gradient_shader_t* plutogfx_gradient_create(plutogfx_shader_type_t type,
-    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix)
+    const plutogfx_gradient_stop_t* stops, int nstops,
+    plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix)
 {
     plutogfx_gradient_shader_t* gradient = plutogfx_shader_create(type,
         sizeof(plutogfx_gradient_shader_t) + nstops * sizeof(plutogfx_gradient_stop_t));

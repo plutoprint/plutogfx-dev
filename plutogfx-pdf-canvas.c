@@ -327,7 +327,7 @@ static const char* to_pdf_blend_mode(plutogfx_blend_mode_t mode)
 }
 
 static int pdf_canvas_add_gstate_object(plutogfx_pdf_canvas_t* canvas,
-    plutogfx_blend_mode_t mode, float opacity, bool stroke)
+    float opacity, plutogfx_blend_mode_t mode, bool stroke)
 {
     unsigned char alpha = lroundf(opacity * 255.f);
     if(alpha == 255 && mode == PLUTOGFX_BLEND_MODE_NORMAL) {
@@ -378,13 +378,13 @@ static int pdf_canvas_add_gstate_object(plutogfx_pdf_canvas_t* canvas,
 }
 
 static void pdf_canvas_set_solid_paint(plutogfx_pdf_canvas_t* canvas,
-    const plutogfx_color_t* color, plutogfx_blend_mode_t blend_mode, float opacity, bool stroke)
+    const plutogfx_color_t* color, float opacity, plutogfx_blend_mode_t blend_mode, bool stroke)
 {
     plutogfx_output_stream_printf(canvas->target->stream,
                                   "%g %g %g %s\n" ,
                                   color->r, color->g, color->b,
                                   stroke ? "RG" : "rg");
-    int gstate = pdf_canvas_add_gstate_object(canvas, blend_mode, opacity * color->a, stroke);
+    int gstate = pdf_canvas_add_gstate_object(canvas, opacity * color->a, blend_mode, stroke);
     if(gstate) {
         plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
     }
@@ -517,14 +517,14 @@ typedef struct {
 } gradient_domain_t;
 
 static gradient_domain_t gradient_shading_domain(const plutogfx_gradient_shader_t* gradient,
-    const plutogfx_matrix_t* device_matrix, const plutogfx_rect_t* extents)
+    const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
 {
     if(gradient->spread_method == PLUTOGFX_SPREAD_METHOD_PAD) {
         return (gradient_domain_t){0, 1};
     }
 
     plutogfx_matrix_t inverse;
-    if(!plutogfx_matrix_invert(device_matrix, &inverse))
+    if(!plutogfx_matrix_invert(matrix, &inverse))
         return (gradient_domain_t){0, 1};
     const plutogfx_point_t corners[4] = {
         {extents->x, extents->y},
@@ -553,7 +553,7 @@ static gradient_domain_t gradient_shading_domain(const plutogfx_gradient_shader_
 }
 
 static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, const plutogfx_gradient_shader_t* gradient,
-    const plutogfx_matrix_t* matrix, const gradient_domain_t* domain, pdf_gradient_channel_t channel)
+    const gradient_domain_t* domain, pdf_gradient_channel_t channel, const plutogfx_matrix_t* matrix)
 {
     const bool radial = gradient->base.type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT;
     const int first = domain->first;
@@ -605,9 +605,9 @@ static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, cons
 }
 
 static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const plutogfx_gradient_shader_t* gradient,
-    const plutogfx_matrix_t* device_matrix, const gradient_domain_t* domain, const plutogfx_rect_t* extents)
+    const gradient_domain_t* domain, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
 {
-    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, device_matrix, domain, PDF_GRADIENT_CHANNEL_ALPHA);
+    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, domain, PDF_GRADIENT_CHANNEL_ALPHA, matrix);
 
     const int length_object = pdf_canvas_request_object(canvas);
     const int form = pdf_canvas_begin_object(canvas, -1);
@@ -658,27 +658,28 @@ static bool gradient_has_alpha(const plutogfx_gradient_shader_t* gradient)
 }
 
 static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
-    const plutogfx_gradient_shader_t* gradient, plutogfx_blend_mode_t blend_mode, float opacity, bool stroke)
+    const plutogfx_gradient_shader_t* gradient, float opacity, plutogfx_blend_mode_t blend_mode, bool stroke)
 {
     plutogfx_matrix_t device_matrix;
     plutogfx_matrix_multiply(&device_matrix, &gradient->matrix, &state->matrix);
+
     const plutogfx_matrix_t pattern_matrix = pdf_canvas_pattern_matrix(canvas, &device_matrix);
 
     const gradient_domain_t domain = gradient_shading_domain(gradient, &device_matrix, &state->extents);
     const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient,
-        &pattern_matrix, &domain, PDF_GRADIENT_CHANNEL_COLOR);
+        &domain, PDF_GRADIENT_CHANNEL_COLOR, &pattern_matrix);
 
     plutogfx_array_push(&canvas->target->resources.patterns, pattern);
     plutogfx_output_stream_printf(canvas->target->stream,
                                   stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n",
                                   pattern);
 
-    const int gstate = pdf_canvas_add_gstate_object(canvas, blend_mode, opacity, stroke);
+    const int gstate = pdf_canvas_add_gstate_object(canvas, opacity, blend_mode, stroke);
     if(gstate)
         plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
     if(gradient_has_alpha(gradient)) {
         plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n",
-            pdf_canvas_write_gradient_mask(canvas, gradient, &device_matrix, &domain, &state->extents));
+            pdf_canvas_write_gradient_mask(canvas, gradient, &domain, &device_matrix, &state->extents));
     }
 }
 
@@ -821,11 +822,11 @@ static int pdf_canvas_add_image_object(plutogfx_pdf_canvas_t* canvas, plutogfx_i
     return object;
 }
 
-static void image_pattern_steps(const plutogfx_rect_t* extents, const plutogfx_matrix_t* device_matrix,
+static void image_pattern_steps(const plutogfx_rect_t* extents, const plutogfx_matrix_t* matrix,
     float width, float height, float* xstep, float* ystep)
 {
     plutogfx_matrix_t inverse;
-    if(!plutogfx_matrix_invert(device_matrix, &inverse)) {
+    if(!plutogfx_matrix_invert(matrix, &inverse)) {
         *xstep = width;
         *ystep = height;
         return;
@@ -853,7 +854,7 @@ static void image_pattern_steps(const plutogfx_rect_t* extents, const plutogfx_m
 }
 
 static void pdf_canvas_set_image_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
-    const plutogfx_image_shader_t* shader, plutogfx_blend_mode_t blend_mode, float opacity, bool stroke)
+    const plutogfx_image_shader_t* shader, float opacity, plutogfx_blend_mode_t blend_mode, bool stroke)
 {
 
     plutogfx_matrix_t device_matrix;
@@ -905,7 +906,7 @@ static void pdf_canvas_set_image_paint(plutogfx_pdf_canvas_t* canvas, const plut
                                   stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n",
                                   pattern);
 
-    const int gstate = pdf_canvas_add_gstate_object(canvas, blend_mode, opacity, stroke);
+    const int gstate = pdf_canvas_add_gstate_object(canvas, opacity, blend_mode, stroke);
     if(gstate) {
         plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
     }
@@ -915,17 +916,17 @@ static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_c
     const plutogfx_paint_t* paint, bool stroke)
 {
     if(paint->shader == NULL) {
-        pdf_canvas_set_solid_paint(canvas, &paint->color, paint->blend_mode, paint->opacity, stroke);
+        pdf_canvas_set_solid_paint(canvas, &paint->color, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_COLOR) {
         const plutogfx_color_shader_t* solid = (const plutogfx_color_shader_t*)(paint->shader);
-        pdf_canvas_set_solid_paint(canvas, &solid->color, paint->blend_mode, paint->opacity, stroke);
+        pdf_canvas_set_solid_paint(canvas, &solid->color, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_LINEAR_GRADIENT
         || paint->shader->type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT) {
         const plutogfx_gradient_shader_t* gradient = (const plutogfx_gradient_shader_t*)(paint->shader);
-        pdf_canvas_set_gradient_paint(canvas, state, gradient, paint->blend_mode, paint->opacity, stroke);
+        pdf_canvas_set_gradient_paint(canvas, state, gradient, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_IMAGE) {
         const plutogfx_image_shader_t* image = (const plutogfx_image_shader_t*)(paint->shader);
-        pdf_canvas_set_image_paint(canvas, state, image, paint->blend_mode, paint->opacity, stroke);
+        pdf_canvas_set_image_paint(canvas, state, image, paint->opacity, paint->blend_mode, stroke);
     } else {
         assert(false);
     }
@@ -1006,7 +1007,7 @@ static void pdf_canvas_draw_image(void* closure, const plutogfx_canvas_state_t* 
     const int object = pdf_canvas_add_image_resource(canvas, image);
 
     plutogfx_output_stream_printf(canvas->target->stream, "q\n");
-    const int gstate = pdf_canvas_add_gstate_object(canvas, blend_mode, opacity, false);
+    const int gstate = pdf_canvas_add_gstate_object(canvas, opacity, blend_mode, false);
     if(gstate) {
         plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
     }
@@ -1172,7 +1173,7 @@ static void pdf_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* s
     plutogfx_array_push(&canvas->target->resources.forms, form);
 
     plutogfx_output_stream_printf(canvas->target->stream, "q\n");
-    const int gstate = pdf_canvas_add_gstate_object(canvas, composite->blend_mode, composite->opacity, false);
+    const int gstate = pdf_canvas_add_gstate_object(canvas, composite->opacity, composite->blend_mode, false);
     if(gstate) {
         plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
     }
