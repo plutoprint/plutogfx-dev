@@ -257,9 +257,13 @@ int plutogfx_picture_get_reference_count(const plutogfx_picture_t* picture);
 void plutogfx_picture_destroy(plutogfx_picture_t* picture);
 
 typedef enum {
+    PLUTOGFX_SPREAD_METHOD_PAD,
+    PLUTOGFX_SPREAD_METHOD_REFLECT,
+    PLUTOGFX_SPREAD_METHOD_REPEAT
+} plutogfx_spread_method_t;
+
+typedef enum {
     PLUTOGFX_TILE_MODE_NONE,
-    PLUTOGFX_TILE_MODE_PAD,
-    PLUTOGFX_TILE_MODE_REFLECT,
     PLUTOGFX_TILE_MODE_REPEAT
 } plutogfx_tile_mode_t;
 
@@ -281,9 +285,9 @@ typedef struct _plutogfx_shader plutogfx_shader_t;
 plutogfx_shader_t* plutogfx_shader_create_color(const plutogfx_color_t* color);
 
 plutogfx_shader_t* plutogfx_shader_create_linear_gradient(float x1, float y1, float x2, float y2,
-    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
+    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix);
 plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, float r, float fx, float fy,
-    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
+    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix);
 
 plutogfx_shader_t* plutogfx_shader_create_for_image(plutogfx_image_t* image, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
 plutogfx_shader_t* plutogfx_shader_create_for_picture(plutogfx_picture_t* picture, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);

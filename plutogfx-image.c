@@ -55,19 +55,11 @@ static void premultiply_argb(uint8_t* pixels, int width, int height, int stride)
     for(int y = 0; y < height; y++) {
         uint32_t* row = (uint32_t*)(pixels + y * stride);
         for(int x = 0; x < width; x++) {
-            uint32_t pixel = row[x];
-            uint32_t a = pixel >> 24;
-            if(a == 255)
-                continue;
-            if(a == 0) {
-                row[x] = 0;
-                continue;
+            PLUTOGFX_INIT_UNPACK_PIXEL(row[x], r, g, b, a);
+            if(a < 255) {
+                PLUTOGFX_PREMULTIPLY_PIXEL(r, g, b, a);
+                row[x] = PLUTOGFX_PACK_PIXEL(r, g, b, a);
             }
-
-            uint32_t r = (((pixel >> 16) & 0xFF) * a + 127) / 255;
-            uint32_t g = (((pixel >> 8) & 0xFF) * a + 127) / 255;
-            uint32_t b = ((pixel & 0xFF) * a + 127) / 255;
-            row[x] = (a << 24) | (r << 16) | (g << 8) | b;
         }
     }
 }
@@ -129,11 +121,12 @@ static void convert_cmyk_to_argb(uint8_t* pixels, int width, int height, int str
         uint32_t* row = (uint32_t*)(pixels + y * stride);
         for(int x = 0; x < width; x++) {
             const uint8_t* cmyk = (const uint8_t*)(row + x);
+            uint32_t r = cmyk[0];
+            uint32_t g = cmyk[1];
+            uint32_t b = cmyk[2];
             uint32_t k = cmyk[3];
-            uint32_t r = (cmyk[0] * k + 127) / 255;
-            uint32_t g = (cmyk[1] * k + 127) / 255;
-            uint32_t b = (cmyk[2] * k + 127) / 255;
-            row[x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            PLUTOGFX_PREMULTIPLY_PIXEL(r, g, b, k);
+            row[x] = PLUTOGFX_PACK_PIXEL(r, g, b, 255);
         }
     }
 }

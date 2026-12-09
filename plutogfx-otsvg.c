@@ -940,7 +940,7 @@ static bool parse_fill_rule(const element_t* element, int id, plutogfx_fill_rule
     return !plutogfx_skip_ws(&it, end);
 }
 
-static bool parse_spread_method(const element_t* element, int id, plutogfx_tile_mode_t* spread_method)
+static bool parse_spread_method(const element_t* element, int id, plutogfx_spread_method_t* spread_method)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -948,11 +948,11 @@ static bool parse_spread_method(const element_t* element, int id, plutogfx_tile_
     const char* it = value->data;
     const char* end = it + value->length;
     if(skip_string(&it, end, "pad"))
-        *spread_method = PLUTOGFX_TILE_MODE_PAD;
+        *spread_method = PLUTOGFX_SPREAD_METHOD_PAD;
     else if(skip_string(&it, end, "reflect"))
-        *spread_method = PLUTOGFX_TILE_MODE_REFLECT;
+        *spread_method = PLUTOGFX_SPREAD_METHOD_REFLECT;
     else if(skip_string(&it, end, "repeat"))
-        *spread_method = PLUTOGFX_TILE_MODE_REPEAT;
+        *spread_method = PLUTOGFX_SPREAD_METHOD_REPEAT;
     return !plutogfx_skip_ws(&it, end);
 }
 
@@ -1578,7 +1578,7 @@ static void fill_gradient_attributes(const element_t* element, gradient_attribut
     }
 }
 
-static void resolve_gradient_attributes(const render_context_t* context, const render_state_t* state, const gradient_attributes_t* attributes, units_type_t* units, plutogfx_tile_mode_t* spread, plutogfx_matrix_t* transform, gradient_stop_array_t* stops)
+static void resolve_gradient_attributes(const render_context_t* context, const render_state_t* state, const gradient_attributes_t* attributes, units_type_t* units, plutogfx_spread_method_t* spread, plutogfx_matrix_t* transform, gradient_stop_array_t* stops)
 {
     parse_units_type(attributes->units, ATTR_GRADIENT_UNITS, units);
     parse_spread_method(attributes->spread, ATTR_SPREAD_METHOD, spread);
@@ -1634,7 +1634,7 @@ static plutogfx_shader_t* create_linear_gradient_shader(render_state_t* state, c
     if(attributes.y2 == NULL) attributes.y2 = element;
 
     units_type_t units = units_type_object_bounding_box;
-    plutogfx_tile_mode_t spread = PLUTOGFX_TILE_MODE_PAD;
+    plutogfx_spread_method_t spread = PLUTOGFX_SPREAD_METHOD_PAD;
     plutogfx_matrix_t transform = PLUTOGFX_IDENTITY_MATRIX;
     gradient_stop_array_t stops = {0};
 
@@ -1701,7 +1701,7 @@ static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state, c
     if(attributes.r == NULL) attributes.r = element;
 
     units_type_t units = units_type_object_bounding_box;
-    plutogfx_tile_mode_t spread = PLUTOGFX_TILE_MODE_PAD;
+    plutogfx_spread_method_t spread = PLUTOGFX_SPREAD_METHOD_PAD;
     plutogfx_matrix_t transform = PLUTOGFX_IDENTITY_MATRIX;
     gradient_stop_array_t stops = {0};
 

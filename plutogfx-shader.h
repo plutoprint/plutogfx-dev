@@ -19,7 +19,7 @@ typedef struct {
     float values[5];
     plutogfx_gradient_stop_t* stops;
     int nstops;
-    plutogfx_tile_mode_t tile_mode;
+    plutogfx_spread_method_t spread_method;
     plutogfx_matrix_t matrix;
 } plutogfx_gradient_shader_t;
 
