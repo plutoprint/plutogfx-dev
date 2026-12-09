@@ -155,6 +155,7 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogf
     }
 
     *colorspace = to_plutogfx_colorspace(jpeg_colorspace);
+    tjDestroy(tj);
     return pixman;
 }
 
@@ -192,6 +193,7 @@ int plutogfx_image_get_reference_count(const plutogfx_image_t* image)
 void plutogfx_image_destroy(plutogfx_image_t* image)
 {
     if(plutogfx_destroy_reference(image)) {
+        pixman_image_unref(image->pixman);
         if(image->destroy_func)
             image->destroy_func(image->closure);
         free(image);
