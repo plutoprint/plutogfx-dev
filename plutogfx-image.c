@@ -123,6 +123,21 @@ static plutogfx_colorspace_t to_plutogfx_colorspace(int colorspace)
     }
 }
 
+static void convert_cmyk_to_argb(uint8_t* pixels, int width, int height, int stride)
+{
+    for(int y = 0; y < height; y++) {
+        uint32_t* row = (uint32_t*)(pixels + y * stride);
+        for(int x = 0; x < width; x++) {
+            const uint8_t* cmyk = (const uint8_t*)(row + x);
+            uint32_t k = cmyk[3];
+            uint32_t r = (cmyk[0] * k + 127) / 255;
+            uint32_t g = (cmyk[1] * k + 127) / 255;
+            uint32_t b = (cmyk[2] * k + 127) / 255;
+            row[x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
 static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogfx_colorspace_t* colorspace)
 {
     tjhandle tj = tjInitDecompress();
@@ -147,13 +162,16 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogf
     uint8_t* pixels = (uint8_t*)pixman_image_get_data(pixman);
     int stride = pixman_image_get_stride(pixman);
 
-    if(tjDecompress2(tj, data, length, pixels, width, stride, height, PLUTOGFX_TJPF_ARGB32, 0) == -1) {
+    const bool cmyk = jpeg_colorspace == TJCS_CMYK || jpeg_colorspace == TJCS_YCCK;
+    if(tjDecompress2(tj, data, length, pixels, width, stride, height, cmyk ? TJPF_CMYK : PLUTOGFX_TJPF_ARGB32, 0) == -1) {
         plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
         pixman_image_unref(pixman);
         tjDestroy(tj);
         return NULL;
     }
 
+    if(cmyk)
+        convert_cmyk_to_argb(pixels, width, height, stride);
     *colorspace = to_plutogfx_colorspace(jpeg_colorspace);
     tjDestroy(tj);
     return pixman;
