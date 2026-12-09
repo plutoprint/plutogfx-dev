@@ -83,7 +83,8 @@ static int plutogfx_text_iterator_length(const void* data, plutogfx_text_encodin
     return length;
 }
 
-void plutogfx_text_iterator_init(plutogfx_text_iterator_t* it, const void* text, int length, plutogfx_text_encoding_t encoding)
+void plutogfx_text_iterator_init(plutogfx_text_iterator_t* it,
+    const void* text, int length, plutogfx_text_encoding_t encoding)
 {
     if(length == -1)
         length = plutogfx_text_iterator_length(text, encoding);

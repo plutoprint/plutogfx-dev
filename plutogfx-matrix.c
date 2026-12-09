@@ -66,7 +66,8 @@ void plutogfx_matrix_shear(plutogfx_matrix_t* matrix, float shx, float shy)
     plutogfx_matrix_multiply(matrix, &m, matrix);
 }
 
-void plutogfx_matrix_multiply(plutogfx_matrix_t* matrix, const plutogfx_matrix_t* left, const plutogfx_matrix_t* right)
+void plutogfx_matrix_multiply(plutogfx_matrix_t* matrix,
+    const plutogfx_matrix_t* left, const plutogfx_matrix_t* right)
 {
     float a = left->a * right->a + left->b * right->c;
     float b = left->a * right->b + left->b * right->d;
@@ -102,19 +103,22 @@ void plutogfx_matrix_map(const plutogfx_matrix_t* matrix, float x, float y, floa
     *yy = x * matrix->b + y * matrix->d + matrix->f;
 }
 
-void plutogfx_matrix_map_point(const plutogfx_matrix_t* matrix, const plutogfx_point_t* src, plutogfx_point_t* dst)
+void plutogfx_matrix_map_point(const plutogfx_matrix_t* matrix,
+    const plutogfx_point_t* src, plutogfx_point_t* dst)
 {
     plutogfx_matrix_map(matrix, src->x, src->y, &dst->x, &dst->y);
 }
 
-void plutogfx_matrix_map_points(const plutogfx_matrix_t* matrix, const plutogfx_point_t* src, plutogfx_point_t* dst, int count)
+void plutogfx_matrix_map_points(const plutogfx_matrix_t* matrix,
+    const plutogfx_point_t* src, plutogfx_point_t* dst, int count)
 {
     for(int i = 0; i < count; ++i) {
         plutogfx_matrix_map_point(matrix, &src[i], &dst[i]);
     }
 }
 
-void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix, const plutogfx_rect_t* src, plutogfx_rect_t* dst)
+void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix,
+    const plutogfx_rect_t* src, plutogfx_rect_t* dst)
 {
     plutogfx_point_t p[4];
     p[0].x = src->x;
@@ -145,7 +149,8 @@ void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix, const plutogfx_re
     dst->h = b - t;
 }
 
-static int parse_matrix_parameters(const char** begin, const char* end, float values[6], int required, int optional)
+static int parse_matrix_parameters(const char** begin, const char* end,
+    float values[6], int required, int optional)
 {
     if(!plutogfx_skip_ws_and_delim(begin, end, '('))
         return 0;

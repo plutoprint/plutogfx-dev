@@ -92,7 +92,8 @@ cleanup:
     return success;
 }
 
-void plutogfx_output_stream_init(plutogfx_output_stream_t* stream, plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure)
+void plutogfx_output_stream_init(plutogfx_output_stream_t* stream,
+    plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure)
 {
     stream->write_func = write_func;
     stream->close_func = close_func;
@@ -135,7 +136,8 @@ void plutogfx_output_stream_write(plutogfx_output_stream_t* stream, const void* 
     stream->position += length;
 }
 
-int plutogfx_output_stream_write_compressed(plutogfx_output_stream_t* stream, const uint8_t* data, uint32_t length, int level)
+int plutogfx_output_stream_write_compressed(plutogfx_output_stream_t* stream,
+    const uint8_t* data, uint32_t length, int level)
 {
     assert(level >= -1 && level <= 9);
     if(level == 0) {
@@ -486,7 +488,8 @@ void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char*
     va_end(args);
 }
 
-plutogfx_output_stream_t* plutogfx_output_stream_create(plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure)
+plutogfx_output_stream_t* plutogfx_output_stream_create(plutogfx_stream_write_func_t write_func,
+    plutogfx_stream_close_func_t close_func, void* closure)
 {
     plutogfx_output_stream_t* stream = malloc(sizeof(plutogfx_output_stream_t));
     plutogfx_output_stream_init(stream, write_func, close_func, closure);

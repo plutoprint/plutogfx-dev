@@ -23,7 +23,8 @@ void plutogfx_canvas_destroy(plutogfx_canvas_t* canvas)
     }
 }
 
-void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type, const plutogfx_rect_t* extents, const plutogfx_canvas_backend_t* backend)
+void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type,
+    const plutogfx_rect_t* extents, const plutogfx_canvas_backend_t* backend)
 {
     plutogfx_init_reference(canvas);
     plutogfx_array_init(&canvas->states);
@@ -127,18 +128,26 @@ void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count)
     }
 }
 
-void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_layer_t* layer)
+void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t* extents)
 {
     plutogfx_canvas_save_state(canvas);
-    canvas->backend->push_layer(canvas, layer);
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    if(extents) {
+        plutogfx_rect_t device_extents;
+        plutogfx_matrix_map_rect(&state->matrix, extents, &device_extents);
+        plutogfx_rect_intersect(&state->extents, &state->extents, &device_extents);
+    }
+
+    canvas->backend->push_layer(canvas, state);
 }
 
-void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas)
+void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas, const plutogfx_composite_t* composite)
 {
     if(canvas->states.size == 1)
         return;
-    canvas->backend->pop_layer(canvas);
     plutogfx_canvas_restore_state(canvas);
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    canvas->backend->pop_layer(canvas, state, composite);
 }
 
 void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule)
@@ -152,19 +161,23 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
     }
 }
 
-void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
+void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
+    plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
     canvas->backend->fill_path(canvas, state, path, fill_rule, paint);
 }
 
-void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
+    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
     canvas->backend->stroke_path(canvas, state, path, stroke_data, paint);
 }
 
-void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image, const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect, float opacity, plutogfx_blend_mode_t blend_mode)
+void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image,
+    const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect,
+    float opacity, plutogfx_blend_mode_t blend_mode)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
     canvas->backend->draw_image(canvas, state, image, src_rect, dst_rect, opacity, blend_mode);

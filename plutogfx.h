@@ -71,7 +71,9 @@ typedef unsigned int plutogfx_codepoint_t;
 int plutogfx_codepoint_to_utf16(plutogfx_codepoint_t codepoint, uint16_t utf16[2]);
 int plutogfx_codepoint_to_utf8(plutogfx_codepoint_t codepoint, uint8_t utf8[4]);
 
-void plutogfx_text_iterator_init(plutogfx_text_iterator_t* it, const void* text, int length, plutogfx_text_encoding_t encoding);
+void plutogfx_text_iterator_init(plutogfx_text_iterator_t* it,
+    const void* text, int length, plutogfx_text_encoding_t encoding);
+
 bool plutogfx_text_iterator_has_next(const plutogfx_text_iterator_t* it);
 plutogfx_codepoint_t plutogfx_text_iterator_next(plutogfx_text_iterator_t* it);
 
@@ -133,8 +135,10 @@ void plutogfx_rect_init_empty(plutogfx_rect_t* rect);
 void plutogfx_rect_init_size(plutogfx_rect_t* rect, float w, float h);
 void plutogfx_rect_init_extents(plutogfx_rect_t* rect, float l, float t, float r, float b);
 
-bool plutogfx_rect_intersect(plutogfx_rect_t* rect, const plutogfx_rect_t* left, const plutogfx_rect_t* right);
-void plutogfx_rect_unite(plutogfx_rect_t* rect, const plutogfx_rect_t* left, const plutogfx_rect_t* right);
+bool plutogfx_rect_intersect(plutogfx_rect_t* rect,
+    const plutogfx_rect_t* left, const plutogfx_rect_t* right);
+void plutogfx_rect_unite(plutogfx_rect_t* rect,
+    const plutogfx_rect_t* left, const plutogfx_rect_t* right);
 
 typedef struct {
     float a;
@@ -161,12 +165,16 @@ void plutogfx_matrix_translate(plutogfx_matrix_t* matrix, float tx, float ty);
 void plutogfx_matrix_scale(plutogfx_matrix_t* matrix, float sx, float sy);
 void plutogfx_matrix_rotate(plutogfx_matrix_t* matrix, float angle);
 void plutogfx_matrix_shear(plutogfx_matrix_t* matrix, float shx, float shy);
-void plutogfx_matrix_multiply(plutogfx_matrix_t* matrix, const plutogfx_matrix_t* left, const plutogfx_matrix_t* right);
+void plutogfx_matrix_multiply(plutogfx_matrix_t* matrix,
+    const plutogfx_matrix_t* left, const plutogfx_matrix_t* right);
 bool plutogfx_matrix_invert(const plutogfx_matrix_t* matrix, plutogfx_matrix_t* inverse);
 void plutogfx_matrix_map(const plutogfx_matrix_t* matrix, float x, float y, float* xx, float* yy);
-void plutogfx_matrix_map_point(const plutogfx_matrix_t* matrix, const plutogfx_point_t* src, plutogfx_point_t* dst);
-void plutogfx_matrix_map_points(const plutogfx_matrix_t* matrix, const plutogfx_point_t* src, plutogfx_point_t* dst, int count);
-void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix, const plutogfx_rect_t* src, plutogfx_rect_t* dst);
+void plutogfx_matrix_map_point(const plutogfx_matrix_t* matrix,
+    const plutogfx_point_t* src, plutogfx_point_t* dst);
+void plutogfx_matrix_map_points(const plutogfx_matrix_t* matrix,
+    const plutogfx_point_t* src, plutogfx_point_t* dst, int count);
+void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix,
+    const plutogfx_rect_t* src, plutogfx_rect_t* dst);
 
 bool plutogfx_matrix_parse(plutogfx_matrix_t* matrix, const char* data, int length);
 
@@ -194,7 +202,8 @@ typedef struct {
     int index;
 } plutogfx_path_iterator_t;
 
-void plutogfx_path_iterator_init(plutogfx_path_iterator_t* it, const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
+void plutogfx_path_iterator_init(plutogfx_path_iterator_t* it,
+    const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 bool plutogfx_path_iterator_has_next(const plutogfx_path_iterator_t* it);
 plutogfx_path_command_t plutogfx_path_iterator_next(plutogfx_path_iterator_t* it, plutogfx_point_t points[3]);
 
@@ -210,7 +219,8 @@ void plutogfx_path_move_to(plutogfx_path_t* path, float x, float y);
 void plutogfx_path_line_to(plutogfx_path_t* path, float x, float y);
 void plutogfx_path_quad_to(plutogfx_path_t* path, float x1, float y1, float x2, float y2);
 void plutogfx_path_cubic_to(plutogfx_path_t* path, float x1, float y1, float x2, float y2, float x3, float y3);
-void plutogfx_path_arc_to(plutogfx_path_t* path, float rx, float ry, float angle, bool large_arc_flag, bool sweep_flag, float x, float y);
+void plutogfx_path_arc_to(plutogfx_path_t* path, float rx, float ry, float angle,
+    bool large_arc_flag, bool sweep_flag, float x, float y);
 void plutogfx_path_close(plutogfx_path_t* path);
 void plutogfx_path_get_current_point(const plutogfx_path_t* path, float* x, float* y);
 void plutogfx_path_reserve(plutogfx_path_t* path, int count);
@@ -222,15 +232,21 @@ void plutogfx_path_add_circle(plutogfx_path_t* path, float cx, float cy, float r
 void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source, const plutogfx_matrix_t* matrix);
 void plutogfx_path_transform(plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 
-typedef void (*plutogfx_path_traverse_func_t)(void* closure, plutogfx_path_command_t command, const plutogfx_point_t* points, int num_points);
+typedef void (*plutogfx_path_traverse_func_t)(void* closure, plutogfx_path_command_t command,
+    const plutogfx_point_t* points, int num_points);
 
-void plutogfx_path_traverse(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, plutogfx_path_traverse_func_t traverse_func, void* closure);
-void plutogfx_path_traverse_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, plutogfx_path_traverse_func_t traverse_func, void* closure);
-void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, const float* dashes, int num_dashes, float offset, plutogfx_path_traverse_func_t traverse_func, void* closure);
+void plutogfx_path_traverse(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+    plutogfx_path_traverse_func_t traverse_func, void* closure);
+void plutogfx_path_traverse_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+    plutogfx_path_traverse_func_t traverse_func, void* closure);
+void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+    const float* dashes, int num_dashes, float offset, plutogfx_path_traverse_func_t traverse_func, void* closure);
 plutogfx_path_t* plutogfx_path_clone(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 plutogfx_path_t* plutogfx_path_clone_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
-plutogfx_path_t* plutogfx_path_clone_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, const float* dashes, int num_dashes, float offset);
-float plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix, plutogfx_rect_t* extents, bool tight);
+plutogfx_path_t* plutogfx_path_clone_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+    const float* dashes, int num_dashes, float offset);
+float plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+    plutogfx_rect_t* extents, bool tight);
 float plutogfx_path_length(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 
 bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length);
@@ -239,7 +255,8 @@ typedef struct _plutogfx_image plutogfx_image_t;
 
 plutogfx_image_t* plutogfx_image_create(int width, int height);
 plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length);
-plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure);
+plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length,
+    plutogfx_destroy_func_t destroy_func, void* closure);
 
 plutogfx_image_t* plutogfx_image_reference(plutogfx_image_t* image);
 int plutogfx_image_get_reference_count(const plutogfx_image_t* image);
@@ -285,12 +302,16 @@ typedef struct _plutogfx_shader plutogfx_shader_t;
 plutogfx_shader_t* plutogfx_shader_create_color(const plutogfx_color_t* color);
 
 plutogfx_shader_t* plutogfx_shader_create_linear_gradient(float x1, float y1, float x2, float y2,
-    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix);
+    const plutogfx_gradient_stop_t* stops, int nstops,
+    plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix);
 plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, float r, float fx, float fy,
-    const plutogfx_gradient_stop_t* stops, int nstops, plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix);
+    const plutogfx_gradient_stop_t* stops, int nstops,
+    plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix);
 
-plutogfx_shader_t* plutogfx_shader_create_for_image(plutogfx_image_t* image, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
-plutogfx_shader_t* plutogfx_shader_create_for_picture(plutogfx_picture_t* picture, plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
+plutogfx_shader_t* plutogfx_shader_create_for_image(plutogfx_image_t* image,
+    plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
+plutogfx_shader_t* plutogfx_shader_create_for_picture(plutogfx_picture_t* picture,
+    plutogfx_tile_mode_t tile_mode, const plutogfx_matrix_t* matrix);
 
 plutogfx_shader_type_t plutogfx_shader_get_type(const plutogfx_shader_t* shader);
 
@@ -357,14 +378,6 @@ typedef enum {
     PLUTOGFX_MASK_TYPE_LUMINANCE
 } plutogfx_mask_type_t;
 
-typedef struct {
-    float opacity;
-    plutogfx_blend_mode_t blend_mode;
-    plutogfx_picture_t* mask;
-    plutogfx_mask_type_t mask_type;
-    const plutogfx_rect_t* extents;
-} plutogfx_layer_t;
-
 typedef enum {
     PLUTOGFX_FILL_RULE_NON_ZERO,
     PLUTOGFX_FILL_RULE_EVEN_ODD
@@ -382,6 +395,13 @@ typedef struct {
     const plutogfx_glyph_t* glyphs;
     int num_glyphs;
 } plutogfx_glyph_run_t;
+
+typedef struct {
+    float opacity;
+    plutogfx_blend_mode_t blend_mode;
+    plutogfx_picture_t* mask;
+    plutogfx_mask_type_t mask_type;
+} plutogfx_composite_t;
 
 typedef enum {
     PLUTOGFX_CANVAS_TYPE_IMAGE,
@@ -415,18 +435,25 @@ void plutogfx_canvas_restore(plutogfx_canvas_t* canvas);
 int plutogfx_canvas_get_save_count(const plutogfx_canvas_t* canvas);
 void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count);
 
-void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_layer_t* layer);
-void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas);
+void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t* extents);
+void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas, const plutogfx_composite_t* composite);
 
-void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule);
+void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas,
+    const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule);
 
-void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
-void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
+void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
+    plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
+void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
+    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
-void plutogfx_canvas_fill_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint);
-void plutogfx_canvas_stroke_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
+void plutogfx_canvas_fill_glyphs(plutogfx_canvas_t* canvas,
+    const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint);
+void plutogfx_canvas_stroke_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run,
+    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
-void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image, const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect, float opacity, plutogfx_blend_mode_t blend_mode);
+void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image,
+    const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect,
+    float opacity, plutogfx_blend_mode_t blend_mode);
 
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents);
 void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location);
@@ -439,7 +466,8 @@ typedef enum {
 } plutogfx_pdf_version_t;
 
 plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_version_t version);
-plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_version_t version);
+plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_func_t write_func,
+    plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_version_t version);
 
 void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, float height, int resolution);
 void plutogfx_pdf_canvas_end_page(plutogfx_canvas_t* canvas);

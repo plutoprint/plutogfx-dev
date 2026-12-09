@@ -79,6 +79,7 @@ enum {
 };
 
 #define MAX_NAME 19
+
 typedef struct {
     const char* name;
     int id;
@@ -100,7 +101,8 @@ static int lookupid(const char* data, size_t length, const name_entry_t* table, 
         name[i] = data[i];
     name[length] = '\0';
 
-    name_entry_t* entry = bsearch(name, table, count / sizeof(name_entry_t), sizeof(name_entry_t), name_entry_compare);
+    name_entry_t* entry = bsearch(name, table, count / sizeof(name_entry_t),
+        sizeof(name_entry_t), name_entry_compare);
     if(entry == NULL)
         return 0;
     return entry->id;
@@ -253,6 +255,7 @@ static heap_t* heap_create(void)
 
 #define CHUNK_SIZE 4096
 #define ALIGN_SIZE(size) (((size) + 7ul) & ~7ul)
+
 static void* heap_alloc(heap_t* heap, size_t size)
 {
     size = ALIGN_SIZE(size);
@@ -499,6 +502,7 @@ typedef struct {
 
 #define is_length_zero(length) ((length).value == 0)
 #define is_length_valid(length) ((length).type != length_type_unknown)
+
 static bool parse_length_value(const char** begin, const char* end, length_t* length, bool negative)
 {
     float value = 0;
@@ -672,6 +676,7 @@ static bool parse_url_value(const char** begin, const char* end, string_t* id)
 
 #define IS_STARTNAMECHAR(c) (PLUTOGFX_IS_ALPHA(c) ||  (c) == '_' || (c) == ':')
 #define IS_NAMECHAR(c) (IS_STARTNAMECHAR(c) || PLUTOGFX_IS_NUM(c) || (c) == '-' || (c) == '.')
+
 static bool parse_paint(const element_t* element, int id, paint_t* paint)
 {
     const string_t* value = find_attribute(element, id, true);
@@ -872,6 +877,7 @@ static bool parse_path(const element_t* element, int id, plutogfx_path_t* path)
 }
 
 #define MAX_DASHES 128
+
 typedef struct {
     length_t data[MAX_DASHES];
     size_t size;
@@ -1027,7 +1033,8 @@ struct plutogfx_otsvg_document {
     float height;
 };
 
-static plutogfx_otsvg_document_t* plutogfx_otsvg_document_create(float width, float height, plutogfx_destroy_func_t destroy_func, void* closure)
+static plutogfx_otsvg_document_t* plutogfx_otsvg_document_create(float width, float height,
+    plutogfx_destroy_func_t destroy_func, void* closure)
 {
     plutogfx_otsvg_document_t* document = malloc(sizeof(plutogfx_otsvg_document_t));
     document->heap = heap_create();
@@ -1053,7 +1060,8 @@ void plutogfx_otsvg_document_destroy(plutogfx_otsvg_document_t* document)
     free(document);
 }
 
-static void add_attribute(element_t* element, plutogfx_otsvg_document_t* document, int id, const char* data, size_t length)
+static void add_attribute(element_t* element, plutogfx_otsvg_document_t* document,
+    int id, const char* data, size_t length)
 {
     attribute_t* attribute = heap_alloc(document->heap, sizeof(attribute_t));
     attribute->id = id;
@@ -1065,7 +1073,9 @@ static void add_attribute(element_t* element, plutogfx_otsvg_document_t* documen
 
 #define IS_CSS_STARTNAMECHAR(c) (PLUTOGFX_IS_ALPHA(c) || c == '_')
 #define IS_CSS_NAMECHAR(c) (IS_CSS_STARTNAMECHAR(c) || PLUTOGFX_IS_NUM(c) || c == '-')
-static void parse_style(const char* data, int length, element_t* element, plutogfx_otsvg_document_t* document)
+
+static void parse_style(const char* data, int length,
+    element_t* element, plutogfx_otsvg_document_t* document)
 {
     const char* it = data;
     const char* end = it + length;
@@ -1089,7 +1099,8 @@ static void parse_style(const char* data, int length, element_t* element, plutog
     }
 }
 
-static bool parse_attributes(const char** begin, const char* end, element_t* element, plutogfx_otsvg_document_t* document)
+static bool parse_attributes(const char** begin, const char* end,
+    element_t* element, plutogfx_otsvg_document_t* document)
 {
     const char* it = *begin;
     while(it < end && IS_STARTNAMECHAR(*it)) {
@@ -1132,7 +1143,8 @@ static bool parse_attributes(const char** begin, const char* end, element_t* ele
     return true;
 }
 
-plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* data, int length, float width, float height, plutogfx_destroy_func_t destroy_func, void* closure)
+plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* data, int length,
+    float width, float height, plutogfx_destroy_func_t destroy_func, void* closure)
 {
     if(length == -1)
         length = strlen(data);
@@ -1362,7 +1374,7 @@ plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_file(const char* fi
     uint32_t length;
     if(!plutogfx_read_file(filename, &data, &length))
         return NULL;
-    return plutogfx_otsvg_document_load_from_data((char*)(data), length, width, height, free, data);
+    return plutogfx_otsvg_document_load_from_data((const char*)(data), length, width, height, free, data);
 }
 
 typedef enum render_mode {
@@ -1508,6 +1520,7 @@ static plutogfx_color_t resolve_color(const render_context_t* context, const ele
 }
 
 #define MAX_STOPS 64
+
 typedef struct {
     plutogfx_gradient_stop_t data[MAX_STOPS];
     size_t size;
@@ -1578,7 +1591,9 @@ static void fill_gradient_attributes(const element_t* element, gradient_attribut
     }
 }
 
-static void resolve_gradient_attributes(const render_context_t* context, const render_state_t* state, const gradient_attributes_t* attributes, units_type_t* units, plutogfx_spread_method_t* spread, plutogfx_matrix_t* transform, gradient_stop_array_t* stops)
+static void resolve_gradient_attributes(const render_context_t* context, const render_state_t* state,
+    const gradient_attributes_t* attributes, units_type_t* units, plutogfx_spread_method_t* spread, 
+    plutogfx_matrix_t* transform, gradient_stop_array_t* stops)
 {
     parse_units_type(attributes->units, ATTR_GRADIENT_UNITS, units);
     parse_spread_method(attributes->spread, ATTR_SPREAD_METHOD, spread);
@@ -1601,7 +1616,9 @@ typedef struct {
 } linear_gradient_attributes_t;
 
 #define MAX_GRADIENT_DEPTH 128
-static plutogfx_shader_t* create_linear_gradient_shader(render_state_t* state, const render_context_t* context, const element_t* element)
+
+static plutogfx_shader_t* create_linear_gradient_shader(render_state_t* state,
+    const render_context_t* context, const element_t* element)
 {
     linear_gradient_attributes_t attributes = {0};
     const element_t* current = element;
@@ -1667,7 +1684,8 @@ typedef struct {
     const element_t* fy;
 } radial_gradient_attributes_t;
 
-static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state, const render_context_t* context, const element_t* element)
+static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state,
+    const render_context_t* context, const element_t* element)
 {
     radial_gradient_attributes_t attributes = {0};
     const element_t* current = element;
@@ -1738,7 +1756,8 @@ static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state, c
     return plutogfx_shader_create_radial_gradient(_cx, _cy, _r, _fx, _fy, stops.data, stops.size, spread, &transform);
 }
 
-static bool resolve_paint(render_state_t* state, const render_context_t* context, const paint_t* paint, plutogfx_paint_t* result)
+static bool resolve_paint(render_state_t* state, const render_context_t* context,
+    const paint_t* paint, plutogfx_paint_t* result)
 {
     if(paint->type == paint_type_none)
         return false;
@@ -1924,7 +1943,8 @@ static void apply_view_transform(render_state_t* state, float width, float heigh
     state->view_height = view_box.h;
 }
 
-static void render_symbol(const element_t* element, const render_context_t* context, render_state_t* state, float x, float y, float width, float height)
+static void render_symbol(const element_t* element, const render_context_t* context,
+    render_state_t* state, float x, float y, float width, float height)
 {
     if(width <= 0.f || height <= 0.f || is_display_none(element))
         return;
@@ -2356,7 +2376,8 @@ static void transform_view_rect(const view_position_t* position, plutogfx_rect_t
     }
 }
 
-static void draw_image(const element_t* element, const render_context_t* context, render_state_t* state, float x, float y, float width, float height)
+static void draw_image(const element_t* element, const render_context_t* context, render_state_t* state,
+    float x, float y, float width, float height)
 {
     if(state->mode == render_mode_bounding)
         return;
@@ -2376,7 +2397,8 @@ static void draw_image(const element_t* element, const render_context_t* context
     transform_view_rect(&position, &dst_rect, &src_rect);
 
     plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-    plutogfx_canvas_draw_image(context->canvas, image, &src_rect, &dst_rect, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL);
+    plutogfx_canvas_draw_image(context->canvas, image, &src_rect, &dst_rect,
+        state->opacity, PLUTOGFX_BLEND_MODE_NORMAL);
     plutogfx_image_destroy(image);
 }
 
@@ -2459,7 +2481,9 @@ static void render_children(const element_t* element, const render_context_t* co
     }
 }
 
-bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, const char* id, plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix, const plutogfx_color_t* current_color, plutogfx_otsvg_palette_func_t palette_func, void* closure)
+bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, const char* id,
+    plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix, const plutogfx_color_t* current_color,
+    plutogfx_otsvg_palette_func_t palette_func, void* closure)
 {
     render_state_t state;
     state.parent = NULL;
@@ -2499,7 +2523,8 @@ float plutogfx_otsvg_document_get_height(const plutogfx_otsvg_document_t* docume
     return document->height;
 }
 
-bool plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document, const char* id, plutogfx_rect_t* extents)
+bool plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document,
+    const char* id, plutogfx_rect_t* extents)
 {
     render_state_t state;
     state.parent = NULL;

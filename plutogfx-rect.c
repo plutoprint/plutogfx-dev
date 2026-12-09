@@ -21,7 +21,8 @@ void plutogfx_rect_init_extents(plutogfx_rect_t* rect, float l, float t, float r
     plutogfx_rect_init(rect, l, t, r - l, b - t);
 }
 
-bool plutogfx_rect_intersect(plutogfx_rect_t* rect, const plutogfx_rect_t* left, const plutogfx_rect_t* right)
+bool plutogfx_rect_intersect(plutogfx_rect_t* rect,
+    const plutogfx_rect_t* left, const plutogfx_rect_t* right)
 {
     float l = plutogfx_maxf(left->x, right->x);
     float t = plutogfx_maxf(left->y, right->y);
@@ -34,7 +35,8 @@ bool plutogfx_rect_intersect(plutogfx_rect_t* rect, const plutogfx_rect_t* left,
     return true;
 }
 
-void plutogfx_rect_unite(plutogfx_rect_t* rect, const plutogfx_rect_t* left, const plutogfx_rect_t* right)
+void plutogfx_rect_unite(plutogfx_rect_t* rect,
+    const plutogfx_rect_t* left, const plutogfx_rect_t* right)
 {
     float l = plutogfx_minf(left->x, right->x);
     float t = plutogfx_minf(left->y, right->y);

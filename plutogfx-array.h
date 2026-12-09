@@ -33,7 +33,8 @@ PLUTOGFX_ARRAY_TYPEDEF(unsigned char, plutogfx_byte_array_t);
         } \
     } while(0)
 
-#define plutogfx_array_ensure(array, additional) plutogfx_array_reserve(array, (array)->size + (additional))
+#define plutogfx_array_ensure(array, additional) \
+    plutogfx_array_reserve(array, (array)->size + (additional))
 
 #define plutogfx_array_resize(array, new_size, default_value) \
     do { \

@@ -156,7 +156,8 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogf
     int stride = pixman_image_get_stride(pixman);
 
     const bool cmyk = jpeg_colorspace == TJCS_CMYK || jpeg_colorspace == TJCS_YCCK;
-    if(tjDecompress2(tj, data, length, pixels, width, stride, height, cmyk ? TJPF_CMYK : PLUTOGFX_TJPF_ARGB32, 0) == -1) {
+    if(tjDecompress2(tj, data, length, pixels, width, stride, height,
+        cmyk ? TJPF_CMYK : PLUTOGFX_TJPF_ARGB32, 0) == -1) {
         plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
         pixman_image_unref(pixman);
         tjDestroy(tj);
@@ -170,7 +171,8 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogf
     return pixman;
 }
 
-plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length, plutogfx_destroy_func_t destroy_func, void* closure)
+plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length,
+    plutogfx_destroy_func_t destroy_func, void* closure)
 {
     plutogfx_colorspace_t colorspace = PLUTOGFX_COLORSPACE_UNKNOWN;
 

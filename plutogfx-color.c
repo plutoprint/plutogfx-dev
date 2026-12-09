@@ -356,7 +356,8 @@ int plutogfx_color_parse(plutogfx_color_t* color, const char* data, int length)
                 {"yellowgreen", 0x9ACD32}
             };
 
-            const color_entry_t* entry = bsearch(name, colormap, sizeof(colormap) / sizeof(color_entry_t), sizeof(color_entry_t), color_entry_compare);
+            const color_entry_t* entry = bsearch(name, colormap, sizeof(colormap) / sizeof(color_entry_t),
+                sizeof(color_entry_t), color_entry_compare);
             if(entry == NULL)
                 return 0;
             plutogfx_color_init_argb32(color, 0xFF000000 | entry->value);

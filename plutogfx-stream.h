@@ -12,13 +12,15 @@ typedef struct {
     bool failed;
 } plutogfx_output_stream_t;
 
-void plutogfx_output_stream_init(plutogfx_output_stream_t* stream, plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure);
+void plutogfx_output_stream_init(plutogfx_output_stream_t* stream,
+    plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure);
 
 void plutogfx_output_stream_destroy(plutogfx_output_stream_t* stream);
 void plutogfx_output_stream_close(plutogfx_output_stream_t* stream);
 
 void plutogfx_output_stream_write(plutogfx_output_stream_t* stream, const void* data, uint32_t length);
-int plutogfx_output_stream_write_compressed(plutogfx_output_stream_t* stream, const uint8_t* data, uint32_t length, int level);
+int plutogfx_output_stream_write_compressed(plutogfx_output_stream_t* stream,
+    const uint8_t* data, uint32_t length, int level);
 
 void plutogfx_output_stream_write_string(plutogfx_output_stream_t* stream, const char* value);
 void plutogfx_output_stream_write_pdf_text_string(plutogfx_output_stream_t* stream, const char* value);
@@ -28,7 +30,9 @@ void plutogfx_output_stream_write_float(plutogfx_output_stream_t* stream, float 
 
 void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char* format, ...) PLUTOGFX_PRINTF_FORMAT(2, 3);
 
-plutogfx_output_stream_t* plutogfx_output_stream_create(plutogfx_stream_write_func_t write_func, plutogfx_stream_close_func_t close_func, void* closure);
+plutogfx_output_stream_t* plutogfx_output_stream_create(plutogfx_stream_write_func_t write_func,
+    plutogfx_stream_close_func_t close_func, void* closure);
+
 plutogfx_output_stream_t* plutogfx_output_stream_create_for_file(const char* filename);
 
 plutogfx_output_stream_t* plutogfx_memory_stream_create(void);

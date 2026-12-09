@@ -5,13 +5,15 @@
 
 typedef struct plutogfx_otsvg_document plutogfx_otsvg_document_t;
 
-plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* data, int length, float width, float height, plutogfx_destroy_func_t destroy_func, void* closure);
+plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* data, int length,
+    float width, float height, plutogfx_destroy_func_t destroy_func, void* closure);
 plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_file(const char* filename, float width, float height);
 
 typedef bool (*plutogfx_otsvg_palette_func_t)(void* closure, const char* name, int length, plutogfx_color_t* color);
 
-bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, const char* id, plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix,
-    const plutogfx_color_t* current_color, plutogfx_otsvg_palette_func_t palette_func, void* closure);
+bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, const char* id,
+    plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix, const plutogfx_color_t* current_color,
+    plutogfx_otsvg_palette_func_t palette_func, void* closure);
 
 bool plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document, const char* id, plutogfx_rect_t* extents);
 float plutogfx_otsvg_document_get_width(const plutogfx_otsvg_document_t* document);

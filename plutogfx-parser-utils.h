@@ -125,7 +125,8 @@ static inline bool plutogfx_skip_ws_and_comma(const char** begin, const char* en
     return plutogfx_skip_ws_and_delim(begin, end, ',');
 }
 
-static inline bool plutogfx_skip_ws_or_delim(const char** begin, const char* end, char delim, bool* has_delim)
+static inline bool plutogfx_skip_ws_or_delim(const char** begin, const char* end,
+    char delim, bool* has_delim)
 {
     const char* it = *begin;
     if(has_delim)
