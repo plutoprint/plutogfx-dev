@@ -2375,23 +2375,8 @@ static void draw_image(const element_t* element, const render_context_t* context
     parse_view_position(element, ATTR_PRESERVE_ASPECT_RATIO, &position);
     transform_view_rect(&position, &dst_rect, &src_rect);
 
-    float scale_x = dst_rect.w / src_rect.w;
-    float scale_y = dst_rect.h / src_rect.h;
-
-    plutogfx_matrix_t matrix;
-    plutogfx_matrix_init_translate(&matrix, dst_rect.x, dst_rect.y);
-    plutogfx_matrix_scale(&matrix, scale_x, scale_y);
-    plutogfx_matrix_translate(&matrix, -src_rect.x, -src_rect.y);
-
-    plutogfx_shader_t* shader = plutogfx_shader_create_for_image(image, PLUTOGFX_TILE_MODE_NONE, &matrix);
-    plutogfx_paint_t paint = {PLUTOGFX_BLACK_COLOR, shader, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
-
-    plutogfx_path_reset(context->document->path);
-    plutogfx_path_add_rect(context->document->path, dst_rect.x, dst_rect.y, dst_rect.w, dst_rect.h);
-
     plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-    plutogfx_canvas_fill_path(context->canvas, context->document->path, PLUTOGFX_FILL_RULE_NON_ZERO, &paint);
-    plutogfx_shader_destroy(shader);
+    plutogfx_canvas_draw_image(context->canvas, image, &src_rect, &dst_rect, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL);
     plutogfx_image_destroy(image);
 }
 

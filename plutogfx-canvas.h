@@ -29,6 +29,8 @@ typedef struct {
     void (*fill_glyphs)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint);
     void (*stroke_glyphs)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
+    void (*draw_image)(void* closure, const plutogfx_canvas_state_t* state, plutogfx_image_t* image, const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect, float opacity, plutogfx_blend_mode_t blend_mode);
+
     void (*add_link)(void* closure, const plutogfx_canvas_state_t* state, const char* url, const plutogfx_rect_t* extents);
     void (*add_dest)(void* closure, const plutogfx_canvas_state_t* state, const char* name, const plutogfx_point_t* location);
 } plutogfx_canvas_backend_t;

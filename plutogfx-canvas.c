@@ -164,6 +164,12 @@ void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_
     canvas->backend->stroke_path(canvas, state, path, stroke_data, paint);
 }
 
+void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image, const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect, float opacity, plutogfx_blend_mode_t blend_mode)
+{
+    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
+    canvas->backend->draw_image(canvas, state, image, src_rect, dst_rect, opacity, blend_mode);
+}
+
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
