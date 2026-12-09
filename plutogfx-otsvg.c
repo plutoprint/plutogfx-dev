@@ -2185,9 +2185,211 @@ static void render_path(const element_t* element, const render_context_t* contex
     render_state_end(&new_state);
 }
 
+static int base64_value(char cc)
+{
+    if(cc >= 'A' && cc <= 'Z')
+        return cc - 'A';
+    if(cc >= 'a' && cc <= 'z')
+        return cc - 'a' + 26;
+    if(cc >= '0' && cc <= '9')
+        return cc - '0' + 52;
+    if(cc == '+')
+        return 62;
+    if(cc == '/')
+        return 63;
+    return -1;
+}
+
+static uint8_t* decode_base64(const char* data, int length, uint32_t* output_length)
+{
+    uint32_t size = 0;
+    uint32_t bits = 0;
+    int bit_count = 0;
+    bool padding = false;
+
+    uint8_t* output = malloc(length / 4 * 3 + 3);
+    for(int i = 0; i < length; i++) {
+        char cc = data[i];
+        if(PLUTOGFX_IS_WS(cc))
+            continue;
+        if(cc == '=') {
+            padding = true;
+            continue;
+        }
+
+        if(padding)
+            goto cleanup;
+        int value = base64_value(cc);
+        if(value == -1) {
+            goto cleanup;
+        }
+
+        bits = (bits << 6) | value;
+        bit_count += 6;
+        if(bit_count >= 8) {
+            bit_count -= 8;
+            output[size++] = (bits >> bit_count) & 0xFF;
+        }
+    }
+
+    if(size == 0)
+        goto cleanup;
+    *output_length = size;
+    return output;
+cleanup:
+    free(output);
+    return NULL;
+}
+
+static plutogfx_image_t* load_image(const element_t* element)
+{
+    const string_t* value = find_attribute(element, ATTR_HREF, false);
+    if(value == NULL)
+        return NULL;
+    const char* it = value->data;
+    const char* end = it + value->length;
+    if(!skip_string(&it, end, "data:image/png")
+        && !skip_string(&it, end, "data:image/jpg")
+        && !skip_string(&it, end, "data:image/jpeg")) {
+        return NULL;
+    }
+
+    if(!skip_string(&it, end, ";base64,"))
+        return NULL;
+    uint32_t length = 0;
+    uint8_t* data = decode_base64(it, end - it, &length);
+    if(data == NULL)
+        return NULL;
+    if(length >= 8 && memcmp(data, "\x89PNG\r\n\x1A\n", 8) == 0)
+        return plutogfx_image_create_from_png(data, length, free, data);
+    if(length >= 3 && memcmp(data, "\xFF\xD8\xFF", 3) == 0)
+        return plutogfx_image_create_from_jpeg(data, length, free, data);
+    free(data);
+    return NULL;
+}
+
+static void transform_view_rect(const view_position_t* position, plutogfx_rect_t* dst_rect, plutogfx_rect_t* src_rect)
+{
+    if(position->align == view_align_none)
+        return;
+    float view_width = dst_rect->w;
+    float view_height = dst_rect->h;
+    float image_width = src_rect->w;
+    float image_height = src_rect->h;
+    if(position->scale == view_scale_meet) {
+        float scale = image_height / image_width;
+        if(view_height > view_width * scale) {
+            dst_rect->h = view_width * scale;
+            switch(position->align) {
+            case view_align_x_min_y_mid:
+            case view_align_x_mid_y_mid:
+            case view_align_x_max_y_mid:
+                dst_rect->y += (view_height - dst_rect->h) * 0.5f;
+                break;
+            case view_align_x_min_y_max:
+            case view_align_x_mid_y_max:
+            case view_align_x_max_y_max:
+                dst_rect->y += view_height - dst_rect->h;
+                break;
+            default:
+                break;
+            }
+        }
+
+        if(view_width > view_height / scale) {
+            dst_rect->w = view_height / scale;
+            switch(position->align) {
+            case view_align_x_mid_y_min:
+            case view_align_x_mid_y_mid:
+            case view_align_x_mid_y_max:
+                dst_rect->x += (view_width - dst_rect->w) * 0.5f;
+                break;
+            case view_align_x_max_y_min:
+            case view_align_x_max_y_mid:
+            case view_align_x_max_y_max:
+                dst_rect->x += view_width - dst_rect->w;
+                break;
+            default:
+                break;
+            }
+        }
+    } else if(position->scale == view_scale_slice) {
+        float scale = image_height / image_width;
+        if(view_height < view_width * scale) {
+            src_rect->h = view_height * (image_width / view_width);
+            switch(position->align) {
+            case view_align_x_min_y_mid:
+            case view_align_x_mid_y_mid:
+            case view_align_x_max_y_mid:
+                src_rect->y += (image_height - src_rect->h) * 0.5f;
+                break;
+            case view_align_x_min_y_max:
+            case view_align_x_mid_y_max:
+            case view_align_x_max_y_max:
+                src_rect->y += image_height - src_rect->h;
+                break;
+            default:
+                break;
+            }
+        }
+
+        if(view_width < view_height / scale) {
+            src_rect->w = view_width * (image_height / view_height);
+            switch(position->align) {
+            case view_align_x_mid_y_min:
+            case view_align_x_mid_y_mid:
+            case view_align_x_mid_y_max:
+                src_rect->x += (image_width - src_rect->w) * 0.5f;
+                break;
+            case view_align_x_max_y_min:
+            case view_align_x_max_y_mid:
+            case view_align_x_max_y_max:
+                src_rect->x += image_width - src_rect->w;
+                break;
+            default:
+                break;
+            }
+        }
+    }
+}
+
 static void draw_image(const element_t* element, const render_context_t* context, render_state_t* state, float x, float y, float width, float height)
 {
-    assert(false);
+    if(state->mode == render_mode_bounding)
+        return;
+    plutogfx_image_t* image = load_image(element);
+    if(image == NULL) {
+        return;
+    }
+
+    int image_width = plutogfx_image_get_width(image);
+    int image_height = plutogfx_image_get_height(image);
+
+    plutogfx_rect_t dst_rect = {x, y, width, height};
+    plutogfx_rect_t src_rect = {0, 0, image_width, image_height};
+    view_position_t position = {view_align_x_mid_y_mid, view_scale_meet};
+
+    parse_view_position(element, ATTR_PRESERVE_ASPECT_RATIO, &position);
+    transform_view_rect(&position, &dst_rect, &src_rect);
+
+    float scale_x = dst_rect.w / src_rect.w;
+    float scale_y = dst_rect.h / src_rect.h;
+
+    plutogfx_matrix_t matrix;
+    plutogfx_matrix_init_translate(&matrix, dst_rect.x, dst_rect.y);
+    plutogfx_matrix_scale(&matrix, scale_x, scale_y);
+    plutogfx_matrix_translate(&matrix, -src_rect.x, -src_rect.y);
+
+    plutogfx_shader_t* shader = plutogfx_shader_create_for_image(image, PLUTOGFX_TILE_MODE_NONE, &matrix);
+    plutogfx_paint_t paint = {PLUTOGFX_BLACK_COLOR, shader, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
+
+    plutogfx_path_reset(context->document->path);
+    plutogfx_path_add_rect(context->document->path, dst_rect.x, dst_rect.y, dst_rect.w, dst_rect.h);
+
+    plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
+    plutogfx_canvas_fill_path(context->canvas, context->document->path, PLUTOGFX_FILL_RULE_NON_ZERO, &paint);
+    plutogfx_shader_destroy(shader);
+    plutogfx_image_destroy(image);
 }
 
 static void render_image(const element_t* element, const render_context_t* context, render_state_t* state)

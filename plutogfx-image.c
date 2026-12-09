@@ -176,6 +176,8 @@ int plutogfx_image_get_reference_count(const plutogfx_image_t* image)
 void plutogfx_image_destroy(plutogfx_image_t* image)
 {
     if(plutogfx_destroy_reference(image)) {
+        if(image->destroy_func)
+            image->destroy_func(image->closure);
         free(image);
     }
 }
