@@ -136,6 +136,7 @@ plutogfx_font_t* plutogfx_font_create(plutogfx_font_face_t* face, float size, fl
     hb_font_make_immutable(hb_font);
 
     plutogfx_font_t* font = malloc(sizeof(plutogfx_font_t));
+    plutogfx_init_reference(font);
     font->face = plutogfx_font_face_reference(face);
     font->hb = hb_font;
     font->size = size;
@@ -184,6 +185,7 @@ int plutogfx_font_get_reference_count(const plutogfx_font_t* font)
 void plutogfx_font_destroy(plutogfx_font_t* font)
 {
     if(plutogfx_destroy_reference(font)) {
+        plutogfx_font_face_destroy(font->face);
         hb_font_destroy(font->hb);
         free(font);
     }
