@@ -367,7 +367,46 @@ typedef struct {
     plutogfx_blend_mode_t blend_mode;
 } plutogfx_paint_t;
 
+typedef struct _plutogfx_font_face plutogfx_font_face_t;
+
+plutogfx_font_face_t* plutogfx_font_face_create_from_data(const uint8_t* data, uint32_t length, int index,
+    plutogfx_destroy_func_t destroy_func, void* closure);
+
+plutogfx_font_face_t* plutogfx_font_face_create_from_file(const char* filename, int index);
+
+#define PLUTOGFX_FONT_TAG(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
+
+plutogfx_font_face_t* plutogfx_font_face_reference(plutogfx_font_face_t* face);
+int plutogfx_font_face_get_reference_count(const plutogfx_font_face_t* face);
+void plutogfx_font_face_destroy(plutogfx_font_face_t* face);
+
+typedef struct {
+    uint32_t tag;
+    float value;
+} plutogfx_font_variation_t;
+
+typedef struct {
+    float ascent;
+    float descent;
+    float line_gap;
+    float x_height;
+    float cap_height;
+    float underline_position;
+    float underline_thickness;
+    float strikeout_position;
+    float strikeout_thickness;
+} plutogfx_font_metrics_t;
+
 typedef struct _plutogfx_font plutogfx_font_t;
+
+plutogfx_font_t* plutogfx_font_create(plutogfx_font_face_t* face, float size, float slant, float embolden,
+    const plutogfx_font_variation_t* variations, int num_variations);
+
+plutogfx_font_face_t* plutogfx_font_get_face(const plutogfx_font_t* font);
+float plutogfx_font_get_size(const plutogfx_font_t* font);
+float plutogfx_font_get_slant(const plutogfx_font_t* font);
+float plutogfx_font_get_embolden(const plutogfx_font_t* font);
+void plutogfx_font_get_metrics(const plutogfx_font_t* font, plutogfx_font_metrics_t* metrics);
 
 plutogfx_font_t* plutogfx_font_reference(plutogfx_font_t* font);
 int plutogfx_font_get_reference_count(const plutogfx_font_t* font);

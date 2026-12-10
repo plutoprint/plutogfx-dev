@@ -24,6 +24,7 @@ plutogfx_deps += dependency('pixman-1', required: true)
 plutogfx_deps += dependency('libturbojpeg', required: true)
 plutogfx_deps += dependency('libpng', required: true)
 plutogfx_deps += dependency('zlib', required: true)
+plutogfx_deps += dependency('harfbuzz', required: true)
 
 plutogfx_sources = [
     'plutogfx-canvas.c',
