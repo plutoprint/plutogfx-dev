@@ -392,13 +392,10 @@ void plutogfx_output_stream_write_float(plutogfx_output_stream_t* stream, float 
 #define LENGTH_MODIFIER_LONG 0x100
 #define LENGTH_MODIFIER_LONG_LONG 0x200
 
-void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char* format, ...)
+void plutogfx_output_stream_vprintf(plutogfx_output_stream_t* stream, const char* format, va_list args)
 {
     char buffer[BUFFER_SIZE];
     char format_buffer[32];
-
-    va_list args;
-    va_start(args, format);
 
     char* buf = buffer;
     const char* fmt = format;
@@ -485,6 +482,13 @@ void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char*
     }
 
     plutogfx_output_stream_write(stream, buffer, buf - buffer);
+}
+
+void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    plutogfx_output_stream_vprintf(stream, format, args);
     va_end(args);
 }
 

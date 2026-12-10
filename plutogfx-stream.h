@@ -3,6 +3,8 @@
 
 #include "plutogfx.h"
 
+#include <stdarg.h>
+
 typedef struct {
     plutogfx_stream_write_func_t write_func;
     plutogfx_stream_close_func_t close_func;
@@ -28,7 +30,11 @@ void plutogfx_output_stream_write_pdf_byte_string(plutogfx_output_stream_t* stre
 void plutogfx_output_stream_write_pdf_uri_string(plutogfx_output_stream_t* stream, const char* value);
 void plutogfx_output_stream_write_float(plutogfx_output_stream_t* stream, float value);
 
-void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream, const char* format, ...) PLUTOGFX_PRINTF_FORMAT(2, 3);
+void plutogfx_output_stream_vprintf(plutogfx_output_stream_t* stream,
+    const char* format, va_list args) PLUTOGFX_PRINTF_FORMAT(2, 0);
+
+void plutogfx_output_stream_printf(plutogfx_output_stream_t* stream,
+    const char* format, ...) PLUTOGFX_PRINTF_FORMAT(2, 3);
 
 plutogfx_output_stream_t* plutogfx_output_stream_create(plutogfx_stream_write_func_t write_func,
     plutogfx_stream_close_func_t close_func, void* closure);

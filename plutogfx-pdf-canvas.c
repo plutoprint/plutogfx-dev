@@ -260,6 +260,64 @@ static void pdf_canvas_end_object(plutogfx_pdf_canvas_t* canvas)
     plutogfx_output_stream_printf(canvas->output, "endobj\n");
 }
 
+typedef struct {
+    int object;
+    int length_object;
+    uint32_t start;
+    bool compressed;
+} pdf_stream_object_t;
+
+static pdf_stream_object_t pdf_canvas_begin_stream(plutogfx_pdf_canvas_t* canvas,
+    int object, bool compressed, const char* format, ...) PLUTOGFX_PRINTF_FORMAT(4, 5);
+
+static pdf_stream_object_t pdf_canvas_begin_stream(plutogfx_pdf_canvas_t* canvas,
+    int object, bool compressed, const char* format, ...)
+{
+    pdf_stream_object_t stream;
+    stream.object = pdf_canvas_begin_object(canvas, object);
+    stream.length_object = pdf_canvas_request_object(canvas);
+    stream.compressed = compressed && canvas->compression_level;
+    plutogfx_output_stream_printf(canvas->output,
+                                  "<<\n"
+                                  "/Length %d 0 R\n",
+                                  stream.length_object);
+    if(stream.compressed)
+        plutogfx_output_stream_printf(canvas->output, "/Filter /FlateDecode\n");
+    if(format) {
+        va_list args;
+        va_start(args, format);
+        plutogfx_output_stream_vprintf(canvas->output, format, args);
+        va_end(args);
+    }
+
+    plutogfx_output_stream_printf(canvas->output,
+                                  ">>\n"
+                                  "stream\n");
+    stream.start = canvas->output->position;
+    return stream;
+}
+
+static void pdf_canvas_write_stream_data(plutogfx_pdf_canvas_t* canvas,
+    const pdf_stream_object_t* stream, const uint8_t* data, uint32_t length)
+{
+    if(stream->compressed) {
+        plutogfx_output_stream_write_compressed(canvas->output, data, length, canvas->compression_level);
+    } else {
+        plutogfx_output_stream_write(canvas->output, data, length);
+    }
+}
+
+static void pdf_canvas_end_stream(plutogfx_pdf_canvas_t* canvas, const pdf_stream_object_t* stream)
+{
+    const uint32_t length = canvas->output->position - stream->start;
+    plutogfx_output_stream_printf(canvas->output, "\nendstream\n");
+    pdf_canvas_end_object(canvas);
+
+    pdf_canvas_begin_object(canvas, stream->length_object);
+    plutogfx_output_stream_printf(canvas->output, "%u\n", length);
+    pdf_canvas_end_object(canvas);
+}
+
 static int to_pdf_stroke_cap(plutogfx_line_cap_t cap)
 {
     switch(cap) {
@@ -609,30 +667,19 @@ static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const p
 {
     const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, domain, PDF_GRADIENT_CHANNEL_ALPHA, matrix);
 
-    const int length_object = pdf_canvas_request_object(canvas);
-    const int form = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Type /XObject\n"
-                                  "/Subtype /Form\n"
-                                  "/BBox [%g %g %g %g]\n"
-                                  "/Group << /S /Transparency /CS /DeviceGray >>\n"
-                                  "/Resources << /Pattern << /P%d %d 0 R >> >>\n"
-                                  "/Length %d 0 R\n"
-                                  ">>\n"
-                                  "stream\n",
-                                  extents->x, extents->y, extents->x + extents->w, extents->y + extents->h,
-                                  pattern, pattern, length_object);
-    const uint32_t start = canvas->output->position;
+    const pdf_stream_object_t mask_stream = pdf_canvas_begin_stream(canvas, -1, false,
+                                                                    "/Type /XObject\n"
+                                                                    "/Subtype /Form\n"
+                                                                    "/BBox [%g %g %g %g]\n"
+                                                                    "/Group << /S /Transparency /CS /DeviceGray >>\n"
+                                                                    "/Resources << /Pattern << /P%d %d 0 R >> >>\n",
+                                                                    extents->x, extents->y,
+                                                                    extents->x + extents->w,
+                                                                    extents->y + extents->h,
+                                                                    pattern, pattern);
     plutogfx_output_stream_printf(canvas->output, "/Pattern cs /P%d scn %g %g %g %g re f",
                                   pattern, extents->x, extents->y, extents->w, extents->h);
-    const uint32_t written = canvas->output->position - start;
-    plutogfx_output_stream_printf(canvas->output, "\nendstream\n");
-    pdf_canvas_end_object(canvas);
-
-    pdf_canvas_begin_object(canvas, length_object);
-    plutogfx_output_stream_printf(canvas->output, "%u\n", written);
-    pdf_canvas_end_object(canvas);
+    pdf_canvas_end_stream(canvas, &mask_stream);
 
     const int gstate = pdf_canvas_begin_object(canvas, -1);
     plutogfx_output_stream_printf(canvas->output,
@@ -640,7 +687,7 @@ static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const p
                                   "/Type /ExtGState\n"
                                   "/SMask << /Type /Mask /S /Luminosity /G %d 0 R >>\n"
                                   ">>\n",
-                                  form);
+                                  mask_stream.object);
     pdf_canvas_end_object(canvas);
     plutogfx_array_push(&canvas->target->resources.gstates, gstate);
     return gstate;
@@ -698,57 +745,39 @@ static const char* to_pdf_colorspace(plutogfx_colorspace_t colorspace)
 static int pdf_canvas_write_jpeg_image(plutogfx_pdf_canvas_t* canvas,
     const uint8_t* data, uint32_t length, int width, int height, const char* colorspace)
 {
-    const int object = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Type /XObject\n"
-                                  "/Subtype /Image\n"
-                                  "/Width %d\n"
-                                  "/Height %d\n"
-                                  "/ColorSpace /%s\n"
-                                  "/BitsPerComponent 8\n"
-                                  "/Filter /DCTDecode\n"
-                                  "/Length %u\n"
-                                  ">>\n"
-                                  "stream\n",
-                                  width, height, colorspace, length);
-    plutogfx_output_stream_write(canvas->output, data, length);
-    plutogfx_output_stream_printf(canvas->output, "\nendstream\n");
-    pdf_canvas_end_object(canvas);
-    return object;
+    const pdf_stream_object_t image_stream = pdf_canvas_begin_stream(canvas, -1, false,
+                                                                     "/Type /XObject\n"
+                                                                     "/Subtype /Image\n"
+                                                                     "/Width %d\n"
+                                                                     "/Height %d\n"
+                                                                     "/ColorSpace /%s\n"
+                                                                     "/BitsPerComponent 8\n"
+                                                                     "/Filter /DCTDecode\n",
+                                                                     width, height, colorspace);
+    pdf_canvas_write_stream_data(canvas, &image_stream, data, length);
+    pdf_canvas_end_stream(canvas, &image_stream);
+    return image_stream.object;
 }
 
 static int pdf_canvas_write_image_data(plutogfx_pdf_canvas_t* canvas,
     const uint8_t* data, uint32_t length, int width, int height, const char* colorspace, int smask)
 {
-    const int length_object = pdf_canvas_request_object(canvas);
-    const int object = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Type /XObject\n"
-                                  "/Subtype /Image\n"
-                                  "/Width %d\n"
-                                  "/Height %d\n"
-                                  "/ColorSpace /%s\n"
-                                  "/BitsPerComponent 8\n",
-                                  width, height, colorspace);
+    char smask_buf[32];
     if(smask)
-        plutogfx_output_stream_printf(canvas->output, "/SMask %d 0 R\n", smask);
-    if(canvas->compression_level)
-        plutogfx_output_stream_printf(canvas->output, "/Filter /FlateDecode\n");
-    plutogfx_output_stream_printf(canvas->output,
-                                  "/Length %d 0 R\n"
-                                  ">>\n"
-                                  "stream\n",
-                                  length_object);
-    const int written = plutogfx_output_stream_write_compressed(canvas->output, data, length, canvas->compression_level);
-    plutogfx_output_stream_printf(canvas->output, "\nendstream\n");
-    pdf_canvas_end_object(canvas);
-
-    pdf_canvas_begin_object(canvas, length_object);
-    plutogfx_output_stream_printf(canvas->output, "%d\n", written);
-    pdf_canvas_end_object(canvas);
-    return object;
+        snprintf(smask_buf, sizeof(smask_buf), "/SMask %d 0 R\n", smask);
+    const pdf_stream_object_t image_stream = pdf_canvas_begin_stream(canvas, -1, true,
+                                                                     "/Type /XObject\n"
+                                                                     "/Subtype /Image\n"
+                                                                     "/Width %d\n"
+                                                                     "/Height %d\n"
+                                                                     "/ColorSpace /%s\n"
+                                                                     "/BitsPerComponent 8\n"
+                                                                     "%s",
+                                                                     width, height, colorspace,
+                                                                     smask ? smask_buf : "");
+    pdf_canvas_write_stream_data(canvas, &image_stream, data, length);
+    pdf_canvas_end_stream(canvas, &image_stream);
+    return image_stream.object;
 }
 
 static int pdf_canvas_write_image(plutogfx_pdf_canvas_t* canvas, const plutogfx_image_t* image)
@@ -873,38 +902,27 @@ static void pdf_canvas_set_image_paint(plutogfx_pdf_canvas_t* canvas, const plut
 
     const int image = pdf_canvas_add_image_object(canvas, shader->image);
 
-    char content[64];
-    const int content_length = snprintf(content, sizeof(content),
-                                        "%d 0 0 %d 0 %d cm /I%d Do",
-                                        width, -height, height, image);
+    const pdf_stream_object_t pattern_stream = pdf_canvas_begin_stream(canvas, -1, false,
+                                                                       "/Type /Pattern\n"
+                                                                       "/PatternType 1\n"
+                                                                       "/PaintType 1\n"
+                                                                       "/TilingType 1\n"
+                                                                       "/BBox [0 0 %d %d]\n"
+                                                                       "/XStep %g\n"
+                                                                       "/YStep %g\n"
+                                                                       "/Matrix [%g %g %g %g %g %g]\n"
+                                                                       "/Resources << /XObject << /I%d %d 0 R >> >>\n",
+                                                                       width, height, xstep, ystep,
+                                                                       pattern_matrix.a, pattern_matrix.b, pattern_matrix.c,
+                                                                       pattern_matrix.d, pattern_matrix.e, pattern_matrix.f,
+                                                                       image, image);
+    plutogfx_output_stream_printf(canvas->output, "%d 0 0 %d 0 %d cm /I%d Do", width, -height, height, image);
+    pdf_canvas_end_stream(canvas, &pattern_stream);
 
-    const int pattern = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Type /Pattern\n"
-                                  "/PatternType 1\n"
-                                  "/PaintType 1\n"
-                                  "/TilingType 1\n"
-                                  "/BBox [0 0 %d %d]\n"
-                                  "/XStep %g\n"
-                                  "/YStep %g\n"
-                                  "/Matrix [%g %g %g %g %g %g]\n"
-                                  "/Resources << /XObject << /I%d %d 0 R >> >>\n"
-                                  "/Length %d\n"
-                                  ">>\n"
-                                  "stream\n"
-                                  "%s\n"
-                                  "endstream\n",
-                                  width, height, xstep, ystep,
-                                  pattern_matrix.a, pattern_matrix.b, pattern_matrix.c,
-                                  pattern_matrix.d, pattern_matrix.e, pattern_matrix.f,
-                                  image, image, content_length, content);
-    pdf_canvas_end_object(canvas);
-
-    plutogfx_array_push(&canvas->target->resources.patterns, pattern);
+    plutogfx_array_push(&canvas->target->resources.patterns, pattern_stream.object);
     plutogfx_output_stream_printf(canvas->target->stream,
                                   stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n",
-                                  pattern);
+                                  pattern_stream.object);
 
     const int gstate = pdf_canvas_add_gstate_object(canvas, opacity, blend_mode, stroke);
     if(gstate) {
@@ -1091,8 +1109,9 @@ static void write_pdf_resource_entries(plutogfx_output_stream_t* output,
     }
 }
 
-static void pdf_canvas_write_resources(plutogfx_pdf_canvas_t* canvas, const pdf_resources_t* resources)
+static int pdf_canvas_write_resources(plutogfx_pdf_canvas_t* canvas, const pdf_resources_t* resources)
 {
+    const int object = pdf_canvas_begin_object(canvas, -1);
     plutogfx_output_stream_t* output = canvas->output;
     plutogfx_output_stream_printf(output, "<<\n");
     if(resources->gstates.size > 0) {
@@ -1115,41 +1134,36 @@ static void pdf_canvas_write_resources(plutogfx_pdf_canvas_t* canvas, const pdf_
     }
 
     plutogfx_output_stream_printf(output, ">>\n");
+    pdf_canvas_end_object(canvas);
+    return object;
+}
+
+static void pdf_canvas_write_target_to_stream(plutogfx_pdf_canvas_t* canvas,
+    const pdf_target_t* target, const pdf_stream_object_t* stream)
+{
+    uint8_t* data;
+    const int length = plutogfx_memory_stream_get_content(target->stream, &data);
+    pdf_canvas_write_stream_data(canvas, stream, data, length);
 }
 
 static int pdf_canvas_write_form(plutogfx_pdf_canvas_t* canvas, const pdf_target_t* layer)
 {
-    const int length_object = pdf_canvas_request_object(canvas);
-    const int form = pdf_canvas_begin_object(canvas, -1);
+    const int resources = pdf_canvas_write_resources(canvas, &layer->resources);
 
-    const plutogfx_rect_t* extents = &layer->extents;
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Type /XObject\n"
-                                  "/Subtype /Form\n"
-                                  "/BBox [%g %g %g %g]\n"
-                                  "/Group << /Type /Group /S /Transparency /I true /K false >>\n"
-                                  "/Resources ",
-                                  extents->x, extents->y, extents->x + extents->w, extents->y + extents->h);
-    pdf_canvas_write_resources(canvas, &layer->resources);
-    if(canvas->compression_level)
-        plutogfx_output_stream_printf(canvas->output, "/Filter /FlateDecode\n");
-    plutogfx_output_stream_printf(canvas->output,
-                                  "/Length %d 0 R\n"
-                                  ">>\n"
-                                  "stream\n",
-                                  length_object);
-
-    uint8_t* content;
-    int length = plutogfx_memory_stream_get_content(layer->stream, &content);
-    length = plutogfx_output_stream_write_compressed(canvas->output, content, length, canvas->compression_level);
-    plutogfx_output_stream_printf(canvas->output, "\nendstream\n");
-    pdf_canvas_end_object(canvas);
-
-    pdf_canvas_begin_object(canvas, length_object);
-    plutogfx_output_stream_printf(canvas->output, "%d\n", length);
-    pdf_canvas_end_object(canvas);
-    return form;
+    const pdf_stream_object_t form_stream = pdf_canvas_begin_stream(canvas, -1, true,
+                                                                    "/Type /XObject\n"
+                                                                    "/Subtype /Form\n"
+                                                                    "/BBox [%g %g %g %g]\n"
+                                                                    "/Group << /Type /Group /S /Transparency /I true /K false >>\n"
+                                                                    "/Resources %d 0 R\n",
+                                                                    layer->extents.x,
+                                                                    layer->extents.y,
+                                                                    layer->extents.x + layer->extents.w,
+                                                                    layer->extents.y + layer->extents.h,
+                                                                    resources);
+    pdf_canvas_write_target_to_stream(canvas, layer, &form_stream);
+    pdf_canvas_end_stream(canvas, &form_stream);
+    return form_stream.object;
 }
 
 static void pdf_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state)
@@ -1411,11 +1425,10 @@ plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_f
 
 static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
 {
-    int page_object = plutogfx_array_back(&canvas->page_objects);
+    const int page_object = plutogfx_array_back(&canvas->page_objects);
 
-    int contents = pdf_canvas_request_object(canvas);
-    int length_object = pdf_canvas_request_object(canvas);
-    int resources = pdf_canvas_request_object(canvas);
+    const int contents = pdf_canvas_request_object(canvas);
+    const int resources = pdf_canvas_write_resources(canvas, &canvas->page->resources);
 
     pdf_canvas_begin_object(canvas, page_object);
     plutogfx_output_stream_printf(canvas->output,
@@ -1439,29 +1452,9 @@ static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
     plutogfx_output_stream_printf(canvas->output, ">>\n");
     pdf_canvas_end_object(canvas);
 
-    pdf_canvas_begin_object(canvas, resources);
-    pdf_canvas_write_resources(canvas, &canvas->page->resources);
-    pdf_canvas_end_object(canvas);
-
-    pdf_canvas_begin_object(canvas, contents);
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Length %d 0 R\n",
-                                  length_object);
-    if(canvas->compression_level)
-        plutogfx_output_stream_printf(canvas->output, "/Filter /FlateDecode\n");
-    plutogfx_output_stream_printf(canvas->output, ">>\n");
-
-    uint8_t* content;
-    int length = plutogfx_memory_stream_get_content(canvas->page->stream, &content);
-    plutogfx_output_stream_printf(canvas->output, "stream\n");
-    length = plutogfx_output_stream_write_compressed(canvas->output, content, length, canvas->compression_level);
-    plutogfx_output_stream_printf(canvas->output, "\nendstream\n");
-    pdf_canvas_end_object(canvas);
-
-    pdf_canvas_begin_object(canvas, length_object);
-    plutogfx_output_stream_printf(canvas->output, "%d\n", length);
-    pdf_canvas_end_object(canvas);
+    const pdf_stream_object_t contents_stream = pdf_canvas_begin_stream(canvas, contents, true, NULL);
+    pdf_canvas_write_target_to_stream(canvas, canvas->page, &contents_stream);
+    pdf_canvas_end_stream(canvas, &contents_stream);
 }
 
 void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, float height, int resolution)
