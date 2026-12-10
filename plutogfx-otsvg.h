@@ -16,6 +16,7 @@ bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, c
     plutogfx_otsvg_palette_func_t palette_func, void* closure);
 
 bool plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document, const char* id, plutogfx_rect_t* extents);
+
 float plutogfx_otsvg_document_get_width(const plutogfx_otsvg_document_t* document);
 float plutogfx_otsvg_document_get_height(const plutogfx_otsvg_document_t* document);
 

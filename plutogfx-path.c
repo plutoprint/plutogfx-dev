@@ -362,8 +362,8 @@ void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source
             plutogfx_path_line_to(path, points[0].x, points[0].y);
             break;
         case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
-            plutogfx_path_cubic_to(path, points[0].x, points[0].y,
-                points[1].x, points[1].y, points[2].x, points[2].y);
+            plutogfx_path_cubic_to(path, points[0].x, points[0].y, points[1].x,
+                points[1].y, points[2].x, points[2].y);
             break;
         case PLUTOGFX_PATH_COMMAND_CLOSE:
             plutogfx_path_close(path);
@@ -596,7 +596,8 @@ static void clone_traverse_func(void* closure, plutogfx_path_command_t command,
         plutogfx_path_line_to(path, points[0].x, points[0].y);
         break;
     case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
-        plutogfx_path_cubic_to(path, points[0].x, points[0].y, points[1].x, points[1].y, points[2].x, points[2].y);
+        plutogfx_path_cubic_to(path, points[0].x, points[0].y, points[1].x,
+            points[1].y, points[2].x, points[2].y);
         break;
     case PLUTOGFX_PATH_COMMAND_CLOSE:
         plutogfx_path_close(path);
@@ -806,8 +807,8 @@ bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length)
                 values[5] += current_y;
             }
 
-            plutogfx_path_cubic_to(path, values[0], values[1],
-                values[2], values[3], values[4], values[5]);
+            plutogfx_path_cubic_to(path, values[0], values[1], values[2],
+                values[3], values[4], values[5]);
             last_control_x = values[2];
             last_control_y = values[3];
             current_x = values[4];
@@ -853,8 +854,8 @@ bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length)
                 values[5] += current_y;
             }
 
-            plutogfx_path_cubic_to(path, values[0], values[1],
-                values[2], values[3], values[4], values[5]);
+            plutogfx_path_cubic_to(path, values[0], values[1], values[2],
+                values[3], values[4], values[5]);
             last_control_x = values[2];
             last_control_y = values[3];
             current_x = values[4];
@@ -872,8 +873,8 @@ bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length)
                 values[4] += current_y;
             }
 
-            plutogfx_path_arc_to(path, values[0], values[1],
-                PLUTOGFX_DEG2RAD(values[2]), flags[0], flags[1], values[3], values[4]);
+            plutogfx_path_arc_to(path, values[0], values[1], PLUTOGFX_DEG2RAD(values[2]),
+                flags[0], flags[1], values[3], values[4]);
             current_x = values[3];
             current_y = values[4];
         } else if(command == 'Z' || command == 'z') {
