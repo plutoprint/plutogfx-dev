@@ -429,6 +429,17 @@ typedef struct {
     plutogfx_byte_array_t data;
 } tt_table_t;
 
+enum {
+    TT_GLYF,
+    TT_HEAD,
+    TT_HHEA,
+    TT_HMTX,
+    TT_LOCA,
+    TT_MAXP,
+    TT_NAME,
+    TT_NUM_TABLES
+};
+
 static uint32_t tt_checksum(const unsigned char* data, int length)
 {
     uint32_t sum = 0;
@@ -483,22 +494,22 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
 {
     hb_draw_funcs_t* funcs = tt_draw_funcs_create();
 
-    tt_table_t tables[7];
-    for(int i = 0; i < 7; i++) {
+    tt_table_t tables[TT_NUM_TABLES];
+    for(int i = 0; i < TT_NUM_TABLES; i++) {
         plutogfx_array_init(&tables[i].data);
     }
 
-    tables[0].tag = HB_TAG('g','l','y','f');
-    tables[1].tag = HB_TAG('h','e','a','d');
-    tables[2].tag = HB_TAG('h','h','e','a');
-    tables[3].tag = HB_TAG('h','m','t','x');
-    tables[4].tag = HB_TAG('l','o','c','a');
-    tables[5].tag = HB_TAG('m','a','x','p');
-    tables[6].tag = HB_TAG('n','a','m','e');
+    tables[TT_GLYF].tag = HB_TAG('g','l','y','f');
+    tables[TT_HEAD].tag = HB_TAG('h','e','a','d');
+    tables[TT_HHEA].tag = HB_TAG('h','h','e','a');
+    tables[TT_HMTX].tag = HB_TAG('h','m','t','x');
+    tables[TT_LOCA].tag = HB_TAG('l','o','c','a');
+    tables[TT_MAXP].tag = HB_TAG('m','a','x','p');
+    tables[TT_NAME].tag = HB_TAG('n','a','m','e');
 
-    plutogfx_byte_array_t* glyf = &tables[0].data;
-    plutogfx_byte_array_t* hmtx = &tables[3].data;
-    plutogfx_byte_array_t* loca = &tables[4].data;
+    plutogfx_byte_array_t* glyf = &tables[TT_GLYF].data;
+    plutogfx_byte_array_t* hmtx = &tables[TT_HMTX].data;
+    plutogfx_byte_array_t* loca = &tables[TT_LOCA].data;
 
     tt_outline_t outline;
     plutogfx_array_init(&outline.points);
@@ -574,7 +585,7 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     hb_font_extents_t extents;
     hb_font_get_extents_for_direction(subset->font, HB_DIRECTION_LTR, &extents);
 
-    plutogfx_byte_array_t* head = &tables[1].data;
+    plutogfx_byte_array_t* head = &tables[TT_HEAD].data;
     put_u32(head, 0x00010000);
     put_u32(head, 0x00010000);
     put_u32(head, 0);
@@ -592,7 +603,7 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     put_u16(head, short_loca ? 0 : 1);
     put_u16(head, 0);
 
-    plutogfx_byte_array_t* hhea = &tables[2].data;
+    plutogfx_byte_array_t* hhea = &tables[TT_HHEA].data;
     put_u32(hhea, 0x00010000);
     put_i16(hhea, tt_coordinate(extents.ascender));
     put_i16(hhea, tt_coordinate(extents.descender));
@@ -605,7 +616,7 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     put_zeros(hhea, 2 + 2 + 8 + 2);
     put_u16(hhea, num_glyphs);
 
-    plutogfx_byte_array_t* maxp = &tables[5].data;
+    plutogfx_byte_array_t* maxp = &tables[TT_MAXP].data;
     put_u32(maxp, 0x00010000);
     put_u16(maxp, num_glyphs);
     put_u16(maxp, max_points);
@@ -614,10 +625,11 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     put_u16(maxp, 2);
     put_zeros(maxp, 16);
 
-    tt_put_name(&tables[6].data, font_name);
+    plutogfx_byte_array_t* name = &tables[TT_NAME].data;
+    tt_put_name(name, font_name);
 
-    tt_put_font(data, tables, 7);
-    for(int i = 0; i < 7; i++) {
+    tt_put_font(data, tables, TT_NUM_TABLES);
+    for(int i = 0; i < TT_NUM_TABLES; i++) {
         plutogfx_array_destroy(&tables[i].data);
     }
 
