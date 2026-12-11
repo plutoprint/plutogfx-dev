@@ -39,7 +39,9 @@ uint32_t plutogfx_font_subset_map_glyph(const plutogfx_font_subset_t* subset, ui
 void plutogfx_font_subset_add_glyph_run(plutogfx_font_subset_t* subset, const plutogfx_glyph_run_t* glyph_run);
 
 float plutogfx_font_subset_get_glyph_width(const plutogfx_font_subset_t* subset, uint32_t face_glyph);
-const uint16_t* plutogfx_font_subset_get_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph, int* length);
+
+int plutogfx_font_subset_get_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph, const uint16_t** text);
+bool plutogfx_font_subset_has_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph);
 
 typedef struct {
     char name[80];
@@ -50,7 +52,7 @@ typedef struct {
     float italic_angle;
 } plutogfx_font_subset_info_t;
 
-void plutogfx_font_subset_build(plutogfx_font_subset_t* subset, plutogfx_font_subset_info_t* info,
-    plutogfx_byte_array_t* data, plutogfx_float_array_t* widths);
+void plutogfx_font_subset_to_truetype(plutogfx_font_subset_t* subset, plutogfx_byte_array_t* truetype,
+    plutogfx_float_array_t* widths, plutogfx_font_subset_info_t* info);
 
 #endif // PLUTOGFX_FONT_SUBSET_H
