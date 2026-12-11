@@ -338,10 +338,10 @@ static void tt_put_coordinate(plutogfx_byte_array_t* glyf, int delta, uint8_t sh
 
 static void tt_put_glyph(plutogfx_byte_array_t* glyf, const tt_outline_t* outline, tt_glyph_info_t* info)
 {
-    memset(info, 0, sizeof(tt_glyph_info_t));
     const int num_points = outline->points.size;
     if(num_points == 0)
         return;
+    memset(info, 0, sizeof(tt_glyph_info_t));
     const tt_point_t* points = outline->points.data;
     info->x_min = info->x_max = points[0].x;
     info->y_min = info->y_max = points[0].y;
@@ -396,7 +396,7 @@ static void tt_put_glyph(plutogfx_byte_array_t* glyf, const tt_outline_t* outlin
 static void tt_put_name_string(plutogfx_byte_array_t* strings, const char* text)
 {
     for(const char* p = text; *p; p++) {
-        put_u16(strings, (unsigned char)(*p));
+        put_u16(strings, (uint8_t)(*p));
     }
 }
 
@@ -440,7 +440,7 @@ enum {
     TT_NUM_TABLES
 };
 
-static uint32_t tt_checksum(const unsigned char* data, int length)
+static uint32_t tt_checksum(const uint8_t* data, int length)
 {
     uint32_t sum = 0;
     for(int i = 0; i < length; i += 4) {
