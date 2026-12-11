@@ -38,4 +38,16 @@ bool plutogfx_font_subset_matches(const plutogfx_font_subset_t* subset, const pl
 uint32_t plutogfx_font_subset_map_glyph(const plutogfx_font_subset_t* subset, uint32_t face_glyph);
 void plutogfx_font_subset_add_glyph_run(plutogfx_font_subset_t* subset, const plutogfx_glyph_run_t* glyph_run);
 
+typedef struct {
+    char name[80];
+    float bbox[4];
+    float ascent;
+    float descent;
+    float cap_height;
+    float italic_angle;
+} plutogfx_font_subset_info_t;
+
+void plutogfx_font_subset_build(plutogfx_font_subset_t* subset, plutogfx_font_subset_info_t* info,
+    plutogfx_byte_array_t* data, plutogfx_float_array_t* widths);
+
 #endif // PLUTOGFX_FONT_SUBSET_H
