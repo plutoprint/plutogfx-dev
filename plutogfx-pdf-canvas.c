@@ -1020,8 +1020,128 @@ static plutogfx_font_subset_t* pdf_canvas_get_font_subset(plutogfx_pdf_canvas_t*
     const int id = pdf_canvas_request_object(canvas);
     plutogfx_font_subset_t* subset = plutogfx_font_subset_create(id, font);
     plutogfx_array_push(&canvas->font_subsets, subset);
-    pdf_canvas_add_font_resource(canvas, subset);
     return subset;
+}
+
+typedef struct {
+    float x;
+    float y;
+    bool started;
+} pdf_text_pen_t;
+
+#define PDF_TEXT_MIN_ADJUSTMENT 0.5f
+#define PDF_TEXT_MAX_ADJUSTMENT 100000.f
+
+static void pdf_text_write_glyphs(plutogfx_output_stream_t* stream, const plutogfx_font_subset_t* subset,
+    const plutogfx_glyph_t* glyphs, int num_glyphs, float size, float slant, pdf_text_pen_t* pen)
+{
+    bool in_array = false;
+    for(int i = 0; i < num_glyphs; i++) {
+        const plutogfx_glyph_t* glyph = &glyphs[i];
+        float adjustment = (glyph->x - pen->x) * 1000.f / size;
+        if(!pen->started || glyph->y != pen->y || fabsf(adjustment) > PDF_TEXT_MAX_ADJUSTMENT) {
+            if(in_array) {
+                plutogfx_output_stream_printf(stream, ">] TJ\n");
+                in_array = false;
+            }
+
+            plutogfx_output_stream_printf(stream, "1 0 %g -1 %g %g Tm\n", slant, glyph->x, glyph->y);
+            pen->x = glyph->x;
+            pen->y = glyph->y;
+            pen->started = true;
+            adjustment = 0.f;
+        }
+
+        const bool adjust = fabsf(adjustment) >= PDF_TEXT_MIN_ADJUSTMENT;
+        if(!in_array) {
+            plutogfx_output_stream_printf(stream, "[");
+            if(adjust)
+                plutogfx_output_stream_printf(stream, "%g", -adjustment);
+            plutogfx_output_stream_printf(stream, "<");
+            in_array = true;
+        } else if(adjust) {
+            plutogfx_output_stream_printf(stream, ">%g<", -adjustment);
+        }
+
+        if(adjust)
+            pen->x += adjustment * size / 1000.f;
+        plutogfx_output_stream_printf(stream, "%04X", plutogfx_font_subset_map_glyph(subset, glyph->index));
+        pen->x += plutogfx_font_subset_get_glyph_width(subset, glyph->index) * size / 1000.f;
+    }
+
+    if(in_array) {
+        plutogfx_output_stream_printf(stream, ">] TJ\n");
+    }
+}
+
+static bool pdf_cluster_matches_to_unicode(const plutogfx_font_subset_t* subset,
+    const plutogfx_glyph_run_t* glyph_run, const plutogfx_cluster_t* cluster)
+{
+    if(cluster->num_glyphs != 1)
+        return false;
+    const uint32_t face_glyph = glyph_run->glyphs[cluster->glyph_index].index;
+    const uint32_t subset_glyph = plutogfx_font_subset_map_glyph(subset, face_glyph);
+
+    const uint16_t* text = NULL;
+    const int length = plutogfx_font_subset_get_glyph_text(subset, subset_glyph, &text);
+    return length && length == cluster->text_length && memcmp(text, cluster->text, length * sizeof(uint16_t)) == 0;
+}
+
+static void pdf_canvas_write_glyph_run(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_subset_t* subset, const plutogfx_glyph_run_t* glyph_run)
+{
+    plutogfx_output_stream_t* stream = canvas->target->stream;
+    const plutogfx_glyph_t* glyphs = glyph_run->glyphs;
+    const float size = plutogfx_font_get_size(glyph_run->font);
+    const float slant = plutogfx_font_get_slant(glyph_run->font);
+    pdf_text_pen_t pen = {0.f, 0.f, false};
+
+    int pending = 0;
+    plutogfx_cluster_iterator_t iterator;
+    plutogfx_cluster_iterator_init(&iterator, glyph_run);
+    while(plutogfx_cluster_iterator_has_next(&iterator)) {
+        plutogfx_cluster_t cluster;
+        plutogfx_cluster_iterator_next(&iterator, &cluster);
+        if(pdf_cluster_matches_to_unicode(subset, glyph_run, &cluster))
+            continue;
+        pdf_text_write_glyphs(stream, subset, glyphs + pending, cluster.glyph_index - pending, size, slant, &pen);
+
+        plutogfx_output_stream_printf(stream, "/Span << /ActualText <FEFF");
+        for(int i = 0; i < cluster.text_length; i++)
+            plutogfx_output_stream_printf(stream, "%04X", cluster.text[i]);
+        plutogfx_output_stream_printf(stream, "> >> BDC\n");
+        pdf_text_write_glyphs(stream, subset, glyphs + cluster.glyph_index, cluster.num_glyphs, size, slant, &pen);
+        plutogfx_output_stream_printf(stream, "EMC\n");
+        pending = cluster.glyph_index + cluster.num_glyphs;
+    }
+
+    pdf_text_write_glyphs(stream, subset, glyphs + pending, glyph_run->num_glyphs - pending, size, slant, &pen);
+}
+
+static void pdf_canvas_show_glyphs(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
+    const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+{
+}
+
+static void pdf_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run,
+    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+{
+    plutogfx_pdf_canvas_t* canvas = closure;
+    if(canvas->target == NULL || glyph_run->num_glyphs == 0)
+        return;
+    plutogfx_font_subset_t* subset = pdf_canvas_get_font_subset(canvas, glyph_run->font);
+    plutogfx_font_subset_add_glyph_run(subset, glyph_run);
+    pdf_canvas_add_font_resource(canvas, subset);
+    plutogfx_output_stream_t* stream = canvas->target->stream;
+
+    plutogfx_output_stream_printf(stream, "q\n");
+    pdf_canvas_set_paint(canvas, state, paint, stroke_data);
+
+    write_pdf_matrix(stream, &state->matrix);
+    plutogfx_output_stream_printf(stream, "BT\n/F%d %g Tf\n", subset->id, plutogfx_font_get_size(glyph_run->font));
+    if(stroke_data)
+        plutogfx_output_stream_printf(stream, "1 Tr\n");
+    pdf_canvas_write_glyph_run(canvas, subset, glyph_run);
+    plutogfx_output_stream_printf(stream, "ET\nQ\n");
 }
 
 static int pdf_canvas_add_image_resource(plutogfx_pdf_canvas_t* canvas, plutogfx_image_t* image)
@@ -1157,6 +1277,12 @@ static int pdf_canvas_write_resources(plutogfx_pdf_canvas_t* canvas, const pdf_r
         plutogfx_output_stream_printf(canvas->output, ">>\n");
     }
 
+    if(resources->fonts.size > 0) {
+        plutogfx_output_stream_printf(canvas->output, "/Font <<\n");
+        write_pdf_resource_entries(canvas->output, 'F', &resources->fonts);
+        plutogfx_output_stream_printf(canvas->output, ">>\n");
+    }
+
     plutogfx_output_stream_printf(canvas->output, ">>\n");
     pdf_canvas_end_object(canvas);
     return object;
@@ -1228,7 +1354,7 @@ static const plutogfx_canvas_backend_t pdf_canvas_backend = {
     pdf_canvas_pop_layer,
     pdf_canvas_clip_path,
     pdf_canvas_draw_path,
-    NULL,
+    pdf_canvas_draw_glyphs,
     pdf_canvas_draw_image,
     pdf_canvas_add_link,
     pdf_canvas_add_dest
@@ -1372,6 +1498,144 @@ static void pdf_canvas_write_trailer(plutogfx_pdf_canvas_t* canvas)
                                   xref_positions->size, catalog, info, startxref);
 }
 
+#define PDF_CMAP_MAX_ENTRIES 100
+
+static int pdf_canvas_write_to_unicode(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_subset_t* subset)
+{
+    const int num_glyphs = subset->text_ranges.size;
+
+    int num_entries = 0;
+    for(int glyph = 0; glyph < num_glyphs; glyph++) {
+        if(plutogfx_font_subset_has_glyph_text(subset, glyph)) {
+            num_entries++;
+        }
+    }
+
+    if(num_entries == 0)
+        return 0;
+    plutogfx_output_stream_t* cmap = plutogfx_memory_stream_create();
+    plutogfx_output_stream_printf(cmap,
+                                  "/CIDInit /ProcSet findresource begin\n"
+                                  "12 dict begin\n"
+                                  "begincmap\n"
+                                  "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n"
+                                  "/CMapName /Adobe-Identity-UCS def\n"
+                                  "/CMapType 2 def\n"
+                                  "1 begincodespacerange\n"
+                                  "<0000> <FFFF>\n"
+                                  "endcodespacerange\n");
+
+    int written = 0;
+    for(int glyph = 0; glyph < num_glyphs; glyph++) {
+        const uint16_t* text;
+        int length = plutogfx_font_subset_get_glyph_text(subset, glyph, &text);
+        if(length == 0)
+            continue;
+        if(written % PDF_CMAP_MAX_ENTRIES == 0) {
+            const int remaining = num_entries - written;
+            plutogfx_output_stream_printf(cmap, "%d beginbfchar\n",
+                                          remaining < PDF_CMAP_MAX_ENTRIES ? remaining : PDF_CMAP_MAX_ENTRIES);
+        }
+
+        plutogfx_output_stream_printf(cmap, "<%04X> <", glyph);
+        for(int i = 0; i < length; i++)
+            plutogfx_output_stream_printf(cmap, "%04X", text[i]);
+        plutogfx_output_stream_printf(cmap, ">\n");
+        written++;
+        if(written % PDF_CMAP_MAX_ENTRIES == 0 || written == num_entries) {
+            plutogfx_output_stream_printf(cmap, "endbfchar\n");
+        }
+    }
+
+    plutogfx_output_stream_printf(cmap,
+                                  "endcmap\n"
+                                  "CMapName currentdict /CMap defineresource pop\n"
+                                  "end\n"
+                                  "end\n");
+
+    uint8_t* cmap_data;
+    const int cmap_length = plutogfx_memory_stream_get_content(cmap, &cmap_data);
+    const pdf_stream_object_t cmap_stream = pdf_canvas_begin_stream(canvas, -1, true, NULL);
+    pdf_canvas_write_stream_data(canvas, &cmap_stream, cmap_data, cmap_length);
+    pdf_canvas_end_stream(canvas, &cmap_stream);
+    plutogfx_output_stream_destroy(cmap);
+    return cmap_stream.object;
+}
+
+static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_subset_t* subset)
+{
+    plutogfx_font_subset_info_t info;
+
+    plutogfx_byte_array_t truetype;
+    plutogfx_float_array_t widths;
+    plutogfx_array_init(&truetype);
+    plutogfx_array_init(&widths);
+    plutogfx_font_subset_to_truetype(subset, &truetype, &widths, &info);
+
+    const pdf_stream_object_t font_file_stream = pdf_canvas_begin_stream(canvas, -1, true, "/Length1 %d\n", truetype.size);
+    pdf_canvas_write_stream_data(canvas, &font_file_stream, truetype.data, truetype.size);
+    pdf_canvas_end_stream(canvas, &font_file_stream);
+    plutogfx_array_destroy(&truetype);
+
+    const int descriptor = pdf_canvas_begin_object(canvas, -1);
+    plutogfx_output_stream_printf(canvas->output,
+                                  "<<\n"
+                                  "/Type /FontDescriptor\n"
+                                  "/FontName /%s\n"
+                                  "/Flags 4\n"
+                                  "/FontBBox [%g %g %g %g]\n"
+                                  "/ItalicAngle %g\n"
+                                  "/Ascent %g\n"
+                                  "/Descent %g\n"
+                                  "/CapHeight %g\n"
+                                  "/StemV 80\n"
+                                  "/FontFile2 %d 0 R\n"
+                                  ">>\n",
+                                  info.name, info.bbox[0], info.bbox[1], info.bbox[2], info.bbox[3],
+                                  info.italic_angle, info.ascent, info.descent, info.cap_height, font_file_stream.object);
+    pdf_canvas_end_object(canvas);
+
+    const int cid_font = pdf_canvas_begin_object(canvas, -1);
+    plutogfx_output_stream_printf(canvas->output,
+                                  "<<\n"
+                                  "/Type /Font\n"
+                                  "/Subtype /CIDFontType2\n"
+                                  "/BaseFont /%s\n"
+                                  "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>\n"
+                                  "/FontDescriptor %d 0 R\n"
+                                  "/CIDToGIDMap /Identity\n"
+                                  "/W [0 [",
+                                  info.name, descriptor);
+    for(int glyph = 0; glyph < widths.size; glyph++)
+        plutogfx_output_stream_printf(canvas->output, " %g", widths.data[glyph]);
+    plutogfx_output_stream_printf(canvas->output, " ]]\n>>\n");
+    pdf_canvas_end_object(canvas);
+    plutogfx_array_destroy(&widths);
+
+    const int to_unicode = pdf_canvas_write_to_unicode(canvas, subset);
+
+    pdf_canvas_begin_object(canvas, subset->id);
+    plutogfx_output_stream_printf(canvas->output,
+                                  "<<\n"
+                                  "/Type /Font\n"
+                                  "/Subtype /Type0\n"
+                                  "/BaseFont /%s\n"
+                                  "/Encoding /Identity-H\n"
+                                  "/DescendantFonts [%d 0 R]\n",
+                                  info.name, cid_font);
+    if(to_unicode)
+        plutogfx_output_stream_printf(canvas->output, "/ToUnicode %d 0 R\n", to_unicode);
+    plutogfx_output_stream_printf(canvas->output, ">>\n");
+    pdf_canvas_end_object(canvas);
+}
+
+static void pdf_canvas_write_fonts(plutogfx_pdf_canvas_t* canvas)
+{
+    for(int i = 0; i < canvas->font_subsets.size; i++) {
+        pdf_canvas_write_font(canvas, canvas->font_subsets.data[i]);
+    }
+}
+
 static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, plutogfx_pdf_version_t version)
 {
     plutogfx_pdf_canvas_t* canvas = malloc(sizeof(plutogfx_pdf_canvas_t));
@@ -1380,6 +1644,8 @@ static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, pl
     plutogfx_array_init(&canvas->gstate_entries);
     plutogfx_array_init(&canvas->image_entries);
     plutogfx_array_init(&canvas->xref_positions);
+
+    plutogfx_array_init(&canvas->font_subsets);
 
     plutogfx_array_init(&canvas->page_objects);
     plutogfx_array_init(&canvas->page_fonts);
@@ -1523,6 +1789,7 @@ void plutogfx_pdf_canvas_close(plutogfx_canvas_t* canvas)
     }
 
     plutogfx_pdf_canvas_end_page(canvas);
+    pdf_canvas_write_fonts(pdf_canvas);
     pdf_canvas_write_trailer(pdf_canvas);
     plutogfx_output_stream_close(pdf_canvas->output);
 }
