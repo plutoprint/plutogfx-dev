@@ -1,8 +1,7 @@
 #include "plutogfx-font.h"
+#include "plutogfx-array.h"
 
 #include <hb-ot.h>
-
-#include <stdlib.h>
 
 static hb_face_t* create_hb_face(hb_blob_t* blob, int index)
 {
@@ -65,6 +64,12 @@ plutogfx_font_face_t* plutogfx_font_face_create_from_file(const char* filename, 
     return create_font_face(create_hb_face(blob, index));
 }
 
+bool plutogfx_font_face_has_color(const plutogfx_font_face_t* face)
+{
+    return hb_ot_color_has_layers(face->hb) || hb_ot_color_has_paint(face->hb)
+        || hb_ot_color_has_png(face->hb) || hb_ot_color_has_svg(face->hb);
+}
+
 plutogfx_font_face_t* plutogfx_font_face_reference(plutogfx_font_face_t* face)
 {
     plutogfx_increment_reference(face);
@@ -82,6 +87,26 @@ void plutogfx_font_face_destroy(plutogfx_font_face_t* face)
         hb_face_destroy(face->hb);
         free(face);
     }
+}
+
+bool plutogfx_font_feature_from_string(const char* str, int length, plutogfx_font_feature_t* feature)
+{
+    hb_feature_t hb_feature;
+    if(!hb_feature_from_string(str, length, &hb_feature))
+        return false;
+    feature->tag = hb_feature.tag;
+    feature->value = hb_feature.value;
+    return true;
+}
+
+bool plutogfx_font_variation_from_string(const char* str, int length, plutogfx_font_variation_t* variation)
+{
+    hb_variation_t hb_variation;
+    if(!hb_variation_from_string(str, length, &hb_variation))
+        return false;
+    variation->tag = hb_variation.tag;
+    variation->value = hb_variation.value;
+    return true;
 }
 
 #define PLUTOGFX_HB_SCALE 65536.0
@@ -171,6 +196,18 @@ void plutogfx_font_get_metrics(const plutogfx_font_t* font, plutogfx_font_metric
     *metrics = font->metrics;
 }
 
+uint32_t plutogfx_font_get_glyph(const plutogfx_font_t* font, uint32_t codepoint)
+{
+    hb_codepoint_t glyph = 0;
+    hb_font_get_nominal_glyph(font->hb, codepoint, &glyph);
+    return glyph;
+}
+
+float plutogfx_font_get_glyph_advance(const plutogfx_font_t* font, uint32_t glyph)
+{
+    return PLUTOGFX_HB_TO_FLOAT(hb_font_get_glyph_h_advance(font->hb, glyph));
+}
+
 plutogfx_font_t* plutogfx_font_reference(plutogfx_font_t* font)
 {
     plutogfx_increment_reference(font);
@@ -189,6 +226,77 @@ void plutogfx_font_destroy(plutogfx_font_t* font)
         hb_font_destroy(font->hb);
         free(font);
     }
+}
+
+PLUTOGFX_ARRAY_TYPEDEF(hb_feature_t, plutogfx_hb_feature_array_t);
+PLUTOGFX_ARRAY_TYPEDEF(plutogfx_text_shape_glyph_t, plutogfx_text_shape_glyph_array_t);
+
+struct _plutogfx_text_shaper {
+    hb_buffer_t* buffer;
+    plutogfx_hb_feature_array_t features;
+    plutogfx_text_shape_glyph_array_t glyphs;
+};
+
+plutogfx_text_shaper_t* plutogfx_text_shaper_create(void)
+{
+    plutogfx_text_shaper_t* shaper = malloc(sizeof(plutogfx_text_shaper_t));
+    shaper->buffer = hb_buffer_create();
+    plutogfx_array_init(&shaper->features);
+    plutogfx_array_init(&shaper->glyphs);
+    return shaper;
+}
+
+void plutogfx_text_shaper_destroy(plutogfx_text_shaper_t* shaper)
+{
+    if(shaper == NULL)
+        return;
+    hb_buffer_destroy(shaper->buffer);
+    plutogfx_array_destroy(&shaper->features);
+    plutogfx_array_destroy(&shaper->glyphs);
+    free(shaper);
+}
+
+const plutogfx_text_shape_glyph_t* plutogfx_shape_text(plutogfx_text_shaper_t* shaper, const plutogfx_text_shape_options_t* options,
+    const plutogfx_font_t* font, const uint16_t* text, int text_length, int offset, int length, int* num_glyphs)
+{
+    hb_buffer_reset(shaper->buffer);
+    hb_buffer_add_utf16(shaper->buffer, text, text_length, offset, length);
+    hb_buffer_set_direction(shaper->buffer, options->direction == PLUTOGFX_TEXT_DIRECTION_RTL ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
+    if(options->script)
+        hb_buffer_set_script(shaper->buffer, hb_script_from_string(options->script, -1));
+    if(options->language)
+        hb_buffer_set_language(shaper->buffer, hb_language_from_string(options->language, -1));
+    hb_buffer_guess_segment_properties(shaper->buffer);
+
+    plutogfx_array_ensure(&shaper->features, options->num_features);
+    for(int i = 0; i < options->num_features; i++) {
+        hb_feature_t* feature = &shaper->features.data[i];
+        feature->tag = options->features[i].tag;
+        feature->value = options->features[i].value;
+        feature->start = HB_FEATURE_GLOBAL_START;
+        feature->end = HB_FEATURE_GLOBAL_END;
+    }
+
+    shaper->features.size = options->num_features;
+    hb_shape(font->hb, shaper->buffer, shaper->features.data, shaper->features.size);
+
+    unsigned int count = 0;
+    const hb_glyph_info_t* infos = hb_buffer_get_glyph_infos(shaper->buffer, &count);
+    const hb_glyph_position_t* positions = hb_buffer_get_glyph_positions(shaper->buffer, NULL);
+
+    plutogfx_array_ensure(&shaper->glyphs, count);
+    for(unsigned int i = 0; i < count; i++) {
+        plutogfx_text_shape_glyph_t* glyph = &shaper->glyphs.data[i];
+        glyph->index = infos[i].codepoint;
+        glyph->cluster = infos[i].cluster;
+        glyph->advance = PLUTOGFX_HB_TO_FLOAT(positions[i].x_advance);
+        glyph->x_offset = PLUTOGFX_HB_TO_FLOAT(positions[i].x_offset);
+        glyph->y_offset = -PLUTOGFX_HB_TO_FLOAT(positions[i].y_offset);
+    }
+
+    shaper->glyphs.size = count;
+    *num_glyphs = count;
+    return shaper->glyphs.data;
 }
 
 void plutogfx_cluster_iterator_init(plutogfx_cluster_iterator_t* it, const plutogfx_glyph_run_t* glyph_run)

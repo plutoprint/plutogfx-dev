@@ -371,19 +371,28 @@ typedef struct _plutogfx_font_face plutogfx_font_face_t;
 
 plutogfx_font_face_t* plutogfx_font_face_create_from_data(const uint8_t* data, uint32_t length, int index,
     plutogfx_destroy_func_t destroy_func, void* closure);
-
 plutogfx_font_face_t* plutogfx_font_face_create_from_file(const char* filename, int index);
 
-#define PLUTOGFX_FONT_TAG(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
+bool plutogfx_font_face_has_color(const plutogfx_font_face_t* face);
 
 plutogfx_font_face_t* plutogfx_font_face_reference(plutogfx_font_face_t* face);
 int plutogfx_font_face_get_reference_count(const plutogfx_font_face_t* face);
 void plutogfx_font_face_destroy(plutogfx_font_face_t* face);
 
+#define PLUTOGFX_FONT_TAG(a, b, c, d) ((uint32_t)(a) << 24 | (uint32_t)(b) << 16 | (uint32_t)(c) << 8 | (uint32_t)(d))
+
+typedef struct {
+    uint32_t tag;
+    int value;
+} plutogfx_font_feature_t;
+
 typedef struct {
     uint32_t tag;
     float value;
 } plutogfx_font_variation_t;
+
+bool plutogfx_font_feature_from_string(const char* str, int length, plutogfx_font_feature_t* feature);
+bool plutogfx_font_variation_from_string(const char* str, int length, plutogfx_font_variation_t* variation);
 
 typedef struct {
     float ascent;
@@ -408,19 +417,41 @@ float plutogfx_font_get_slant(const plutogfx_font_t* font);
 float plutogfx_font_get_embolden(const plutogfx_font_t* font);
 void plutogfx_font_get_metrics(const plutogfx_font_t* font, plutogfx_font_metrics_t* metrics);
 
+uint32_t plutogfx_font_get_glyph(const plutogfx_font_t* font, uint32_t codepoint);
+float plutogfx_font_get_glyph_advance(const plutogfx_font_t* font, uint32_t glyph);
+
 plutogfx_font_t* plutogfx_font_reference(plutogfx_font_t* font);
 int plutogfx_font_get_reference_count(const plutogfx_font_t* font);
 void plutogfx_font_destroy(plutogfx_font_t* font);
 
 typedef enum {
-    PLUTOGFX_MASK_TYPE_ALPHA,
-    PLUTOGFX_MASK_TYPE_LUMINANCE
-} plutogfx_mask_type_t;
+    PLUTOGFX_TEXT_DIRECTION_LTR,
+    PLUTOGFX_TEXT_DIRECTION_RTL
+} plutogfx_text_direction_t;
 
-typedef enum {
-    PLUTOGFX_FILL_RULE_NON_ZERO,
-    PLUTOGFX_FILL_RULE_EVEN_ODD
-} plutogfx_fill_rule_t;
+typedef struct {
+    plutogfx_text_direction_t direction;
+    const char* script;
+    const char* language;
+    const plutogfx_font_feature_t* features;
+    int num_features;
+} plutogfx_text_shape_options_t;
+
+typedef struct {
+    uint32_t index;
+    uint32_t cluster;
+    float advance;
+    float x_offset;
+    float y_offset;
+} plutogfx_text_shape_glyph_t;
+
+typedef struct _plutogfx_text_shaper plutogfx_text_shaper_t;
+
+plutogfx_text_shaper_t* plutogfx_text_shaper_create(void);
+void plutogfx_text_shaper_destroy(plutogfx_text_shaper_t* shaper);
+
+const plutogfx_text_shape_glyph_t* plutogfx_shape_text(plutogfx_text_shaper_t* shaper, const plutogfx_text_shape_options_t* options,
+    const plutogfx_font_t* font, const uint16_t* text, int text_length, int offset, int length, int* num_glyphs);
 
 typedef struct {
     uint32_t index, cluster;
@@ -434,6 +465,32 @@ typedef struct {
     const plutogfx_glyph_t* glyphs;
     int num_glyphs;
 } plutogfx_glyph_run_t;
+
+typedef struct {
+    const uint16_t* text;
+    int text_length;
+    int glyph_index;
+    int num_glyphs;
+} plutogfx_cluster_t;
+
+typedef struct {
+    const plutogfx_glyph_run_t* glyph_run;
+    int glyph_index;
+} plutogfx_cluster_iterator_t;
+
+void plutogfx_cluster_iterator_init(plutogfx_cluster_iterator_t* it, const plutogfx_glyph_run_t* glyph_run);
+bool plutogfx_cluster_iterator_has_next(const plutogfx_cluster_iterator_t* it);
+void plutogfx_cluster_iterator_next(plutogfx_cluster_iterator_t* it, plutogfx_cluster_t* cluster);
+
+typedef enum {
+    PLUTOGFX_MASK_TYPE_ALPHA,
+    PLUTOGFX_MASK_TYPE_LUMINANCE
+} plutogfx_mask_type_t;
+
+typedef enum {
+    PLUTOGFX_FILL_RULE_NON_ZERO,
+    PLUTOGFX_FILL_RULE_EVEN_ODD
+} plutogfx_fill_rule_t;
 
 typedef struct {
     float opacity;
