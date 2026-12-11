@@ -21,7 +21,7 @@ plutogfx_font_subset_t* plutogfx_font_subset_create(int id, const plutogfx_font_
     hb_font_set_var_coords_design(subset->font, coords, num_coords);
 
     if(num_coords == 0) {
-    	subset->coords = NULL;
+        subset->coords = NULL;
         subset->num_coords = 0;
     } else {
         subset->coords = malloc(num_coords * sizeof(float));
@@ -67,6 +67,26 @@ uint32_t plutogfx_font_subset_map_glyph(const plutogfx_font_subset_t* subset, ui
     return hb_map_get(subset->glyphs, face_glyph);
 }
 
+static int font_subset_get_advance(const plutogfx_font_subset_t* subset, uint32_t face_glyph)
+{
+    const int advance = hb_font_get_glyph_h_advance(subset->font, face_glyph);
+    return advance > 0 ? (advance > 0xFFFF ? 0xFFFF : advance) : 0;
+}
+
+float plutogfx_font_subset_get_glyph_width(const plutogfx_font_subset_t* subset, uint32_t face_glyph)
+{
+    return font_subset_get_advance(subset, face_glyph) * subset->scale;
+}
+
+const uint16_t* plutogfx_font_subset_get_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph, int* length)
+{
+    const plutogfx_text_range_t* range = &subset->text_ranges.data[subset_glyph];
+    *length = range->length;
+    if(range->length == 0)
+        return NULL;
+    return subset->text.data + range->offset;
+}
+
 static bool font_subset_has_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph)
 {
     return subset->text_ranges.data[subset_glyph].length > 0;
@@ -100,7 +120,7 @@ void plutogfx_font_subset_add_glyph_run(plutogfx_font_subset_t* subset, const pl
         if(cluster.num_glyphs == 1) {
             const uint32_t face_glyph = glyph_run->glyphs[cluster.glyph_index].index;
             const uint32_t subset_glyph = hb_map_get(subset->glyphs, face_glyph);
-            if(!font_subset_has_text(subset, subset_glyph)) {
+            if(subset_glyph != 0 && !font_subset_has_text(subset, subset_glyph)) {
                 font_subset_set_text(subset, subset_glyph, cluster.text, cluster.text_length);
             }
         }
@@ -424,6 +444,7 @@ static uint32_t tt_checksum(const unsigned char* data, int length)
 
 static void tt_put_font(plutogfx_byte_array_t* font, tt_table_t* tables, int num_tables)
 {
+    const int start = font->size;
     int entry_selector = 0;
     while((2 << entry_selector) <= num_tables)
         entry_selector++;
@@ -454,7 +475,7 @@ static void tt_put_font(plutogfx_byte_array_t* font, tt_table_t* tables, int num
         }
     }
 
-    set_u32(font, head_offset + 8, 0xB1B0AFBA - tt_checksum(font->data, font->size));
+    set_u32(font, start + head_offset + 8, 0xB1B0AFBA - tt_checksum(font->data + start, font->size - start));
 }
 
 static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t* face_glyphs, int num_glyphs,
@@ -462,10 +483,22 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
 {
     hb_draw_funcs_t* funcs = tt_draw_funcs_create();
 
-    plutogfx_byte_array_t glyf, loca_offsets, hmtx;
-    plutogfx_array_init(&glyf);
-    plutogfx_array_init(&loca_offsets);
-    plutogfx_array_init(&hmtx);
+    tt_table_t tables[7];
+    for(int i = 0; i < 7; i++) {
+        plutogfx_array_init(&tables[i].data);
+    }
+
+    tables[0].tag = HB_TAG('g','l','y','f');
+    tables[1].tag = HB_TAG('h','e','a','d');
+    tables[2].tag = HB_TAG('h','h','e','a');
+    tables[3].tag = HB_TAG('h','m','t','x');
+    tables[4].tag = HB_TAG('l','o','c','a');
+    tables[5].tag = HB_TAG('m','a','x','p');
+    tables[6].tag = HB_TAG('n','a','m','e');
+
+    plutogfx_byte_array_t* glyf = &tables[0].data;
+    plutogfx_byte_array_t* hmtx = &tables[3].data;
+    plutogfx_byte_array_t* loca = &tables[4].data;
 
     tt_outline_t outline;
     plutogfx_array_init(&outline.points);
@@ -480,23 +513,22 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     plutogfx_array_init(&offsets);
     for(int i = 0; i < num_glyphs; i++) {
         const uint32_t glyph = face_glyphs[i];
-        outline.points.size = 0;
-        outline.end_points.size = 0;
         outline.contour_start = 0;
         outline.current_x = outline.current_y = 0.f;
+        plutogfx_array_clear(&outline.points);
+        plutogfx_array_clear(&outline.end_points);
         hb_font_draw_glyph(subset->font, glyph, funcs, &outline);
         tt_outline_close_contour(&outline);
 
         tt_glyph_info_t glyph_info;
-        plutogfx_array_push(&offsets, glyf.size);
-        tt_put_glyph(&glyf, &outline, &glyph_info);
+        plutogfx_array_push(&offsets, glyf->size);
+        tt_put_glyph(glyf, &outline, &glyph_info);
 
-        int advance = hb_font_get_glyph_h_advance(subset->font, glyph);
-        advance = advance < 0 ? 0 : (advance > 0xFFFF ? 0xFFFF : advance);
+        const int advance = font_subset_get_advance(subset, glyph);
         plutogfx_array_push(widths, advance * subset->scale);
         const int lsb = glyph_info.num_points ? glyph_info.x_min : 0;
-        put_u16(&hmtx, advance);
-        put_i16(&hmtx, lsb);
+        put_u16(hmtx, advance);
+        put_i16(hmtx, lsb);
 
         advance_max = advance > advance_max ? advance : advance_max;
         if(glyph_info.num_points == 0)
@@ -523,35 +555,25 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
         max_contours = glyph_info.num_contours > max_contours ? glyph_info.num_contours : max_contours;
     }
 
-    plutogfx_array_push(&offsets, glyf.size);
+    plutogfx_array_push(&offsets, glyf->size);
 
-    plutogfx_array_destroy(&outline.points);
-    plutogfx_array_destroy(&outline.end_points);
-    hb_draw_funcs_destroy(funcs);
-
-    const bool short_loca = glyf.size < 0x20000;
+    const bool short_loca = glyf->size < 0x20000;
     for(int i = 0; i < offsets.size; i++) {
         if(short_loca) {
-            put_u16(&loca_offsets, offsets.data[i] / 2);
+            put_u16(loca, offsets.data[i] / 2);
         } else {
-            put_u32(&loca_offsets, offsets.data[i]);
+            put_u32(loca, offsets.data[i]);
         }
     }
 
     plutogfx_array_destroy(&offsets);
+    plutogfx_array_destroy(&outline.points);
+    plutogfx_array_destroy(&outline.end_points);
+    hb_draw_funcs_destroy(funcs);
 
     hb_font_extents_t extents;
     hb_font_get_extents_for_direction(subset->font, HB_DIRECTION_LTR, &extents);
 
-    tt_table_t tables[7];
-    for(int i = 0; i < 7; i++) {
-        plutogfx_array_init(&tables[i].data);
-    }
-
-    tables[0].tag = HB_TAG('g','l','y','f');
-    plutogfx_array_append(&tables[0].data, glyf.data, glyf.size);
-
-    tables[1].tag = HB_TAG('h','e','a','d');
     plutogfx_byte_array_t* head = &tables[1].data;
     put_u32(head, 0x00010000);
     put_u32(head, 0x00010000);
@@ -570,7 +592,6 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     put_u16(head, short_loca ? 0 : 1);
     put_u16(head, 0);
 
-    tables[2].tag = HB_TAG('h','h','e','a');
     plutogfx_byte_array_t* hhea = &tables[2].data;
     put_u32(hhea, 0x00010000);
     put_i16(hhea, tt_coordinate(extents.ascender));
@@ -584,13 +605,6 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     put_zeros(hhea, 2 + 2 + 8 + 2);
     put_u16(hhea, num_glyphs);
 
-    tables[3].tag = HB_TAG('h','m','t','x');
-    plutogfx_array_append(&tables[3].data, hmtx.data, hmtx.size);
-
-    tables[4].tag = HB_TAG('l','o','c','a');
-    plutogfx_array_append(&tables[4].data, loca_offsets.data, loca_offsets.size);
-
-    tables[5].tag = HB_TAG('m','a','x','p');
     plutogfx_byte_array_t* maxp = &tables[5].data;
     put_u32(maxp, 0x00010000);
     put_u16(maxp, num_glyphs);
@@ -600,12 +614,7 @@ static void font_subset_generate(plutogfx_font_subset_t* subset, const uint32_t*
     put_u16(maxp, 2);
     put_zeros(maxp, 16);
 
-    tables[6].tag = HB_TAG('n','a','m','e');
     tt_put_name(&tables[6].data, font_name);
-
-    plutogfx_array_destroy(&glyf);
-    plutogfx_array_destroy(&loca_offsets);
-    plutogfx_array_destroy(&hmtx);
 
     tt_put_font(data, tables, 7);
     for(int i = 0; i < 7; i++) {
@@ -674,8 +683,9 @@ void plutogfx_font_subset_build(plutogfx_font_subset_t* subset, plutogfx_font_su
     plutogfx_byte_array_t* data, plutogfx_float_array_t* widths)
 {
     memset(info, 0, sizeof(plutogfx_font_subset_info_t));
-    font_subset_add_cmap_texts(subset);
     font_subset_init_name(subset, info->name, sizeof(info->name));
+
+    font_subset_add_cmap_texts(subset);
 
     const int num_glyphs = hb_map_get_population(subset->glyphs);
     uint32_t* face_glyphs = malloc(num_glyphs * sizeof(uint32_t));
