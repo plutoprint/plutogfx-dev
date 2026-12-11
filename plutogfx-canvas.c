@@ -161,18 +161,12 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
     }
 }
 
-void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
-    plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
-{
-    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->fill_path(canvas, state, path, fill_rule, paint);
-}
-
-void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
+void plutogfx_canvas_draw_path(plutogfx_canvas_t* canvas,
+    const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    canvas->backend->stroke_path(canvas, state, path, stroke_data, paint);
+    canvas->backend->draw_path(canvas, state, path, fill_rule, stroke_data, paint);
 }
 
 void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image,

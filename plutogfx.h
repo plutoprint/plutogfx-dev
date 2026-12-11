@@ -480,14 +480,11 @@ void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas, const plutogfx_composi
 void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas,
     const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule);
 
-void plutogfx_canvas_fill_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
-    plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
-void plutogfx_canvas_stroke_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path,
+void plutogfx_canvas_draw_path(plutogfx_canvas_t* canvas,
+    const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
-void plutogfx_canvas_fill_glyphs(plutogfx_canvas_t* canvas,
-    const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint);
-void plutogfx_canvas_stroke_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run,
+void plutogfx_canvas_draw_glyphs(plutogfx_canvas_t* canvas, const plutogfx_glyph_run_t* glyph_run,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
 void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* image,

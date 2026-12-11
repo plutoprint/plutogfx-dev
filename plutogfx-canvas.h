@@ -24,16 +24,11 @@ typedef struct {
     void (*clip_path)(void* closure, const plutogfx_canvas_state_t* state,
         const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule);
 
-    void (*fill_path)(void* closure, const plutogfx_canvas_state_t* state,
-        const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint);
+    void (*draw_path)(void* closure, const plutogfx_canvas_state_t* state,
+        const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule,
+        const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
-    void (*stroke_path)(void* closure, const plutogfx_canvas_state_t* state,
-        const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
-
-    void (*fill_glyphs)(void* closure, const plutogfx_canvas_state_t* state,
-        const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint);
-
-    void (*stroke_glyphs)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run,
+    void (*draw_glyphs)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run,
         const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
 
     void (*draw_image)(void* closure, const plutogfx_canvas_state_t* state, plutogfx_image_t* image,

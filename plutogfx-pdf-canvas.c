@@ -930,8 +930,10 @@ static void pdf_canvas_set_image_paint(plutogfx_pdf_canvas_t* canvas, const plut
 }
 
 static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
-    const plutogfx_paint_t* paint, bool stroke)
+    const plutogfx_paint_t* paint, const plutogfx_stroke_data_t* stroke_data)
 {
+    const bool stroke = stroke_data != NULL;
+
     if(paint->shader == NULL) {
         pdf_canvas_set_solid_paint(canvas, &paint->color, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_COLOR) {
@@ -947,54 +949,41 @@ static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_c
     } else {
         assert(false);
     }
-}
 
-static void pdf_canvas_fill_path(void* closure, const plutogfx_canvas_state_t* state,
-    const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule, const plutogfx_paint_t* paint)
-{
-    plutogfx_pdf_canvas_t* canvas = closure;
-    if(canvas->target == NULL)
-        return;
-    plutogfx_output_stream_printf(canvas->target->stream, "q\n");
-    pdf_canvas_set_paint(canvas, state, paint, false);
-    write_pdf_transformed_path(canvas->target->stream, path, fill_rule, &state->matrix, PLUTOGFX_PDF_PATH_TYPE_FILL);
-    plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
-}
+    if(stroke) {
+        if(stroke_data->line_width != 1.f)
+            plutogfx_output_stream_printf(canvas->target->stream, "%g w\n", stroke_data->line_width);
+        if(stroke_data->line_cap != PLUTOGFX_LINE_CAP_BUTT)
+            plutogfx_output_stream_printf(canvas->target->stream, "%d J\n", to_pdf_stroke_cap(stroke_data->line_cap));
+        if(stroke_data->line_join != PLUTOGFX_LINE_JOIN_MITER)
+            plutogfx_output_stream_printf(canvas->target->stream, "%d j\n", to_pdf_stroke_join(stroke_data->line_join));
+        if(stroke_data->line_join == PLUTOGFX_LINE_JOIN_MITER && stroke_data->miter_limit != 10.f) {
+            plutogfx_output_stream_printf(canvas->target->stream, "%g M\n", stroke_data->miter_limit);
+        }
 
-static void pdf_canvas_set_stroke_data(plutogfx_pdf_canvas_t* canvas, const plutogfx_stroke_data_t* stroke_data)
-{
-    if(stroke_data->line_width != 1.f)
-        plutogfx_output_stream_printf(canvas->target->stream, "%g w\n", stroke_data->line_width);
-    if(stroke_data->line_cap != PLUTOGFX_LINE_CAP_BUTT)
-        plutogfx_output_stream_printf(canvas->target->stream, "%d J\n", to_pdf_stroke_cap(stroke_data->line_cap));
-    if(stroke_data->line_join != PLUTOGFX_LINE_JOIN_MITER)
-        plutogfx_output_stream_printf(canvas->target->stream, "%d j\n", to_pdf_stroke_join(stroke_data->line_join));
-    if(stroke_data->line_join == PLUTOGFX_LINE_JOIN_MITER && stroke_data->miter_limit != 10.f) {
-        plutogfx_output_stream_printf(canvas->target->stream, "%g M\n", stroke_data->miter_limit);
-    }
-
-    float dash_length = 0;
-    for(int i = 0; i < stroke_data->dash_count; i++)
-        dash_length += stroke_data->dash_array[i];
-    if(dash_length > 0) {
-        plutogfx_output_stream_printf(canvas->target->stream, "[ ");
+        float dash_length = 0;
         for(int i = 0; i < stroke_data->dash_count; i++)
-            plutogfx_output_stream_printf(canvas->target->stream, "%g ", stroke_data->dash_array[i]);
-        plutogfx_output_stream_printf(canvas->target->stream, "] %g d\n", stroke_data->dash_offset);
+            dash_length += stroke_data->dash_array[i];
+        if(dash_length > 0) {
+            plutogfx_output_stream_printf(canvas->target->stream, "[ ");
+            for(int i = 0; i < stroke_data->dash_count; i++)
+                plutogfx_output_stream_printf(canvas->target->stream, "%g ", stroke_data->dash_array[i]);
+            plutogfx_output_stream_printf(canvas->target->stream, "] %g d\n", stroke_data->dash_offset);
+        }
     }
 }
 
-static void pdf_canvas_stroke_path(void* closure, const plutogfx_canvas_state_t* state,
-    const plutogfx_path_t* path, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+static void pdf_canvas_draw_path(void* closure, const plutogfx_canvas_state_t* state,
+    const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule,
+    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->target == NULL)
         return;
     plutogfx_output_stream_printf(canvas->target->stream, "q\n");
-    pdf_canvas_set_paint(canvas, state, paint, true);
-    pdf_canvas_set_stroke_data(canvas, stroke_data);
-    write_pdf_transformed_path(canvas->target->stream, path, PLUTOGFX_FILL_RULE_NON_ZERO,
-        &state->matrix, PLUTOGFX_PDF_PATH_TYPE_STROKE);
+    pdf_canvas_set_paint(canvas, state, paint, stroke_data);
+    write_pdf_transformed_path(canvas->target->stream, path, fill_rule, &state->matrix,
+        stroke_data ? PLUTOGFX_PDF_PATH_TYPE_STROKE : PLUTOGFX_PDF_PATH_TYPE_FILL);
     plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
 }
 
@@ -1201,9 +1190,7 @@ static const plutogfx_canvas_backend_t pdf_canvas_backend = {
     pdf_canvas_push_layer,
     pdf_canvas_pop_layer,
     pdf_canvas_clip_path,
-    pdf_canvas_fill_path,
-    pdf_canvas_stroke_path,
-    NULL,
+    pdf_canvas_draw_path,
     NULL,
     pdf_canvas_draw_image,
     pdf_canvas_add_link,

@@ -1832,7 +1832,7 @@ static void draw_shape(const element_t* element, const render_context_t* context
         parse_fill_rule(element, ATTR_FILL_RULE, &fill_rule);
 
         plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-        plutogfx_canvas_fill_path(context->canvas, context->document->path, fill_rule, &fill_paint);
+        plutogfx_canvas_draw_path(context->canvas, context->document->path, fill_rule, NULL, &fill_paint);
     }
 
     plutogfx_paint_t stroke_paint = {PLUTOGFX_TRANSPARENT_COLOR, NULL, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL};
@@ -1863,7 +1863,8 @@ static void draw_shape(const element_t* element, const render_context_t* context
         stroke_data.dash_offset = resolve_length(state, &dash_offset, 'o');
 
         plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-        plutogfx_canvas_stroke_path(context->canvas, context->document->path, &stroke_data, &stroke_paint);
+        plutogfx_canvas_draw_path(context->canvas, context->document->path,
+            PLUTOGFX_FILL_RULE_NON_ZERO, &stroke_data, &stroke_paint);
     }
 
     plutogfx_shader_destroy(fill_paint.shader);
@@ -2397,8 +2398,7 @@ static void draw_image(const element_t* element, const render_context_t* context
     transform_view_rect(&position, &dst_rect, &src_rect);
 
     plutogfx_canvas_set_matrix(context->canvas, &state->matrix);
-    plutogfx_canvas_draw_image(context->canvas, image, &src_rect, &dst_rect,
-        state->opacity, PLUTOGFX_BLEND_MODE_NORMAL);
+    plutogfx_canvas_draw_image(context->canvas, image, &src_rect, &dst_rect, state->opacity, PLUTOGFX_BLEND_MODE_NORMAL);
     plutogfx_image_destroy(image);
 }
 
