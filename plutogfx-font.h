@@ -23,4 +23,20 @@ struct _plutogfx_font {
     plutogfx_font_metrics_t metrics;
 };
 
+typedef struct {
+    const uint16_t* text;
+    int text_length;
+    int glyph_index;
+    int num_glyphs;
+} plutogfx_cluster_t;
+
+typedef struct {
+    const plutogfx_glyph_run_t* glyph_run;
+    int glyph_index;
+} plutogfx_cluster_iterator_t;
+
+void plutogfx_cluster_iterator_init(plutogfx_cluster_iterator_t* it, const plutogfx_glyph_run_t* glyph_run);
+bool plutogfx_cluster_iterator_has_next(const plutogfx_cluster_iterator_t* it);
+void plutogfx_cluster_iterator_next(plutogfx_cluster_iterator_t* it, plutogfx_cluster_t* cluster);
+
 #endif // PLUTOGFX_FONT_H

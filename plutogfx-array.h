@@ -13,7 +13,11 @@
 
 PLUTOGFX_ARRAY_TYPEDEF(int, plutogfx_int_array_t);
 PLUTOGFX_ARRAY_TYPEDEF(float, plutogfx_float_array_t);
-PLUTOGFX_ARRAY_TYPEDEF(unsigned char, plutogfx_byte_array_t);
+PLUTOGFX_ARRAY_TYPEDEF(unsigned char, plutogfx_uint8_array_t);
+PLUTOGFX_ARRAY_TYPEDEF(unsigned short, plutogfx_uint16_array_t);
+PLUTOGFX_ARRAY_TYPEDEF(unsigned int, plutogfx_uint32_array_t);
+
+typedef plutogfx_uint8_array_t plutogfx_byte_array_t;
 
 #define plutogfx_array_init(array) \
     do { \

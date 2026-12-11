@@ -30,6 +30,7 @@ plutogfx_sources = [
     'plutogfx-canvas.c',
     'plutogfx-error.c',
     'plutogfx-color.c',
+    'plutogfx-font-subset.c',
     'plutogfx-font.c',
     'plutogfx-image.c',
     'plutogfx-matrix.c',

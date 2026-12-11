@@ -190,3 +190,36 @@ void plutogfx_font_destroy(plutogfx_font_t* font)
         free(font);
     }
 }
+
+void plutogfx_cluster_iterator_init(plutogfx_cluster_iterator_t* it, const plutogfx_glyph_run_t* glyph_run)
+{
+    it->glyph_run = glyph_run;
+    it->glyph_index = 0;
+}
+
+bool plutogfx_cluster_iterator_has_next(const plutogfx_cluster_iterator_t* it)
+{
+    return it->glyph_index < it->glyph_run->num_glyphs;
+}
+
+void plutogfx_cluster_iterator_next(plutogfx_cluster_iterator_t* it, plutogfx_cluster_t* cluster)
+{
+    const plutogfx_glyph_run_t* glyph_run = it->glyph_run;
+    const plutogfx_glyph_t* glyphs = glyph_run->glyphs;
+    const int num_glyphs = glyph_run->num_glyphs;
+    const int first = it->glyph_index;
+    const uint32_t start = glyphs[first].cluster;
+    int next = first + 1;
+    while(next < num_glyphs && glyphs[next].cluster == start)
+        next++;
+    uint32_t end = glyph_run->text_length;
+    if(first > 0 && glyphs[first - 1].cluster > start)
+        end = glyphs[first - 1].cluster;
+    if(next < num_glyphs && glyphs[next].cluster > start && glyphs[next].cluster < end)
+        end = glyphs[next].cluster;
+    cluster->text = glyph_run->text + start;
+    cluster->text_length = end - start;
+    cluster->glyph_index = first;
+    cluster->num_glyphs = next - first;
+    it->glyph_index = next;
+}

@@ -2,6 +2,7 @@
 #include "plutogfx-stream.h"
 #include "plutogfx-shader.h"
 #include "plutogfx-image.h"
+#include "plutogfx-font-subset.h"
 
 #include <math.h>
 #include <assert.h>
@@ -37,6 +38,7 @@ typedef struct {
     plutogfx_int_array_t patterns;
     plutogfx_int_array_t images;
     plutogfx_int_array_t forms;
+    plutogfx_int_array_t fonts;
 } pdf_resources_t;
 
 typedef struct pdf_target {
@@ -56,6 +58,8 @@ typedef struct {
     pdf_named_dest_array_t named_dests;
     pdf_gstate_entry_array_t gstate_entries;
     pdf_image_entry_array_t image_entries;
+
+    plutogfx_font_subset_array_t font_subsets;
 
     plutogfx_int_array_t xref_positions;
     plutogfx_int_array_t page_objects;
@@ -92,6 +96,7 @@ static pdf_target_t* pdf_target_create(pdf_target_t* parent, const plutogfx_rect
     plutogfx_array_init(&target->resources.patterns);
     plutogfx_array_init(&target->resources.images);
     plutogfx_array_init(&target->resources.forms);
+    plutogfx_array_init(&target->resources.fonts);
     target->extents = *extents;
     return target;
 }
@@ -103,6 +108,7 @@ static void pdf_target_destroy(pdf_target_t* target)
     plutogfx_array_destroy(&target->resources.patterns);
     plutogfx_array_destroy(&target->resources.images);
     plutogfx_array_destroy(&target->resources.forms);
+    plutogfx_array_destroy(&target->resources.fonts);
     free(target);
 }
 
@@ -135,6 +141,9 @@ static void pdf_canvas_destroy(void* closure)
     for(int i = 0; i < canvas->image_entries.size; i++)
         plutogfx_image_destroy(canvas->image_entries.data[i].image);
     plutogfx_array_destroy(&canvas->image_entries);
+    for(int i = 0; i < canvas->font_subsets.size; i++)
+        plutogfx_font_subset_destroy(canvas->font_subsets.data[i]);
+    plutogfx_array_destroy(&canvas->font_subsets);
     plutogfx_array_destroy(&canvas->xref_positions);
     plutogfx_array_destroy(&canvas->page_objects);
     plutogfx_array_destroy(&canvas->page_fonts);
@@ -985,6 +994,34 @@ static void pdf_canvas_draw_path(void* closure, const plutogfx_canvas_state_t* s
     write_pdf_transformed_path(canvas->target->stream, path, fill_rule, &state->matrix,
         stroke_data ? PLUTOGFX_PDF_PATH_TYPE_STROKE : PLUTOGFX_PDF_PATH_TYPE_FILL);
     plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
+}
+
+static void pdf_canvas_add_font_resource(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_subset_t* subset)
+{
+    plutogfx_int_array_t* fonts = &canvas->target->resources.fonts;
+    for(int i = 0; i < fonts->size; i++) {
+        if(fonts->data[i] == subset->id) {
+            return;
+        }
+    }
+
+    plutogfx_array_push(fonts, subset->id);
+}
+
+static plutogfx_font_subset_t* pdf_canvas_get_font_subset(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_t* font)
+{
+    for(int i = 0; i < canvas->font_subsets.size; i++) {
+        plutogfx_font_subset_t* subset = canvas->font_subsets.data[i];
+        if(plutogfx_font_subset_matches(subset, font)) {
+            return subset;
+        }
+    }
+
+    const int id = pdf_canvas_request_object(canvas);
+    plutogfx_font_subset_t* subset = plutogfx_font_subset_create(id, font);
+    plutogfx_array_push(&canvas->font_subsets, subset);
+    pdf_canvas_add_font_resource(canvas, subset);
+    return subset;
 }
 
 static int pdf_canvas_add_image_resource(plutogfx_pdf_canvas_t* canvas, plutogfx_image_t* image)
