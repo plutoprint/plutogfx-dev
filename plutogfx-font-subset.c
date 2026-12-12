@@ -15,10 +15,13 @@ plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font,
     subset->face = plutogfx_font_face_reference(font->face);
     subset->font = hb_font_create(font->face->hb);
     subset->glyphs = hb_map_create();
+    subset->units_per_em = hb_face_get_upem(font->face->hb);
+    subset->embolden = font->embolden;
+    plutogfx_array_init(&subset->text_ranges);
+    plutogfx_array_init(&subset->text);
 
     unsigned int num_coords = 0;
     const float* coords = hb_font_get_var_coords_design(font->hb, &num_coords);
-    hb_font_set_var_coords_design(subset->font, coords, num_coords);
 
     if(num_coords == 0) {
         subset->coords = NULL;
@@ -29,14 +32,8 @@ plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font,
         subset->num_coords = num_coords;
     }
 
-    hb_font_set_synthetic_bold(subset->font, font->embolden, font->embolden, false);
-    subset->embolden = font->embolden;
-
-    subset->units_per_em = hb_face_get_upem(font->face->hb);
-    subset->scale = 1000.f / subset->units_per_em;
-
-    plutogfx_array_init(&subset->text_ranges);
-    plutogfx_array_init(&subset->text);
+    hb_font_set_synthetic_bold(subset->font, subset->embolden, subset->embolden, false);
+    hb_font_set_var_coords_design(subset->font, subset->coords, subset->num_coords);
 
     hb_map_set(subset->glyphs, 0, 0);
     plutogfx_array_push(&subset->text_ranges, empty_text_range);
@@ -67,15 +64,10 @@ uint32_t plutogfx_font_subset_map_glyph(const plutogfx_font_subset_t* subset, ui
     return hb_map_get(subset->glyphs, face_glyph);
 }
 
-static int font_subset_get_advance(const plutogfx_font_subset_t* subset, uint32_t face_glyph)
+int plutogfx_font_subset_get_glyph_advance(const plutogfx_font_subset_t* subset, uint32_t face_glyph)
 {
     const int advance = hb_font_get_glyph_h_advance(subset->font, face_glyph);
     return advance > 0 ? (advance > 0xFFFF ? 0xFFFF : advance) : 0;
-}
-
-float plutogfx_font_subset_get_glyph_width(const plutogfx_font_subset_t* subset, uint32_t face_glyph)
-{
-    return font_subset_get_advance(subset, face_glyph) * subset->scale;
 }
 
 int plutogfx_font_subset_get_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph, const uint16_t** text)
@@ -535,7 +527,7 @@ static void font_subset_init_name(const plutogfx_font_subset_t* subset, char* na
 }
 
 static void font_subset_generate_truetype(const plutogfx_font_subset_t* subset, const uint32_t* face_glyphs, int num_glyphs,
-    plutogfx_byte_array_t* truetype, plutogfx_float_array_t* widths, plutogfx_font_subset_info_t* info)
+    plutogfx_byte_array_t* truetype, plutogfx_int_array_t* advances, plutogfx_font_subset_info_t* info)
 {
     memset(info, 0, sizeof(plutogfx_font_subset_info_t));
 
@@ -582,8 +574,8 @@ static void font_subset_generate_truetype(const plutogfx_font_subset_t* subset, 
         plutogfx_array_push(&offsets, glyf->size);
         tt_put_glyph(glyf, &outline, &glyph_info);
 
-        const int advance = font_subset_get_advance(subset, glyph);
-        plutogfx_array_push(widths, advance * subset->scale);
+        const int advance = plutogfx_font_subset_get_glyph_advance(subset, glyph);
+        plutogfx_array_push(advances, advance);
         const int lsb = glyph_info.num_points ? glyph_info.x_min : 0;
         put_u16(hmtx, advance);
         put_i16(hmtx, lsb);
@@ -681,23 +673,23 @@ static void font_subset_generate_truetype(const plutogfx_font_subset_t* subset, 
         plutogfx_array_destroy(&tables[i].data);
     }
 
-    info->bbox[0] = x_min * subset->scale;
-    info->bbox[1] = y_min * subset->scale;
-    info->bbox[2] = x_max * subset->scale;
-    info->bbox[3] = y_max * subset->scale;
+    info->bbox[0] = x_min;
+    info->bbox[1] = y_min;
+    info->bbox[2] = x_max;
+    info->bbox[3] = y_max;
 
-    info->ascent = extents.ascender * subset->scale;
-    info->descent = extents.descender * subset->scale;
+    info->ascent = extents.ascender;
+    info->descent = extents.descender;
 
     hb_position_t cap_height = 0;
     hb_ot_metrics_get_position_with_fallback(subset->font, HB_OT_METRICS_TAG_CAP_HEIGHT, &cap_height);
 
-    info->cap_height = cap_height * subset->scale;
+    info->cap_height = cap_height;
     info->italic_angle = hb_style_get_value(subset->font, HB_STYLE_TAG_SLANT_ANGLE);
 }
 
 void plutogfx_font_subset_to_truetype(const plutogfx_font_subset_t* subset, plutogfx_byte_array_t* truetype,
-    plutogfx_float_array_t* widths, plutogfx_font_subset_info_t* info)
+    plutogfx_int_array_t* advances, plutogfx_font_subset_info_t* info)
 {
     const int num_glyphs = hb_map_get_population(subset->glyphs);
     uint32_t* face_glyphs = malloc(num_glyphs * sizeof(uint32_t));
@@ -706,6 +698,6 @@ void plutogfx_font_subset_to_truetype(const plutogfx_font_subset_t* subset, plut
     hb_codepoint_t face_glyph, subset_glyph;
     while(hb_map_next(subset->glyphs, &index, &face_glyph, &subset_glyph))
         face_glyphs[subset_glyph] = face_glyph;
-    font_subset_generate_truetype(subset, face_glyphs, num_glyphs, truetype, widths, info);
+    font_subset_generate_truetype(subset, face_glyphs, num_glyphs, truetype, advances, info);
     free(face_glyphs);
 }
