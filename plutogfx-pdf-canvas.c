@@ -1624,6 +1624,7 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
     pdf_canvas_end_object(canvas);
     plutogfx_array_destroy(&widths);
 
+    plutogfx_font_subset_add_glyph_text_from_cmap(subset);
     const int to_unicode = pdf_canvas_write_to_unicode(canvas, subset);
 
     pdf_canvas_begin_object(canvas, subset->object);
