@@ -495,25 +495,16 @@ static bool is_name_char(char cc)
     return cc > 32 && cc < 127 && strchr("()<>[]{}/%#", cc) == NULL;
 }
 
-#define FONT_SUBSET_TAG_LENGTH 7
-
 static void font_subset_init_name(const plutogfx_font_subset_t* subset, char* name, unsigned int size)
 {
-    const int num_letters = FONT_SUBSET_TAG_LENGTH - 1;
-
-    int number = subset->id;
-    for(int i = num_letters - 1; i >= 0; i--, number /= 26)
-        name[i] = 'A' + number % 26;
-    name[num_letters] = '+';
-
-    unsigned int length = size - FONT_SUBSET_TAG_LENGTH;
-    hb_ot_name_get_utf8(subset->face->hb, HB_OT_NAME_ID_POSTSCRIPT_NAME, HB_LANGUAGE_INVALID, &length, name + FONT_SUBSET_TAG_LENGTH);
+    unsigned int length = size;
+    hb_ot_name_get_utf8(subset->face->hb, HB_OT_NAME_ID_POSTSCRIPT_NAME, HB_LANGUAGE_INVALID, &length, name);
     if(length == 0) {
-        strcpy(name + FONT_SUBSET_TAG_LENGTH, "Font");
+        strcpy(name, "Font");
         return;
     }
 
-    for(unsigned int i = FONT_SUBSET_TAG_LENGTH; i < FONT_SUBSET_TAG_LENGTH + length; i++) {
+    for(unsigned int i = 0; i < length; i++) {
         if(!is_name_char(name[i])) {
             name[i] = '-';
         }
@@ -660,7 +651,7 @@ static void font_subset_generate_truetype(const plutogfx_font_subset_t* subset, 
 
     plutogfx_byte_array_t* name = &tables[TT_NAME].data;
     font_subset_init_name(subset, info->name, sizeof(info->name));
-    tt_put_name(name, info->name + FONT_SUBSET_TAG_LENGTH);
+    tt_put_name(name, info->name);
 
     tt_put_sfnt(truetype, tables, TT_NUM_TABLES);
     for(int i = 0; i < TT_NUM_TABLES; i++) {

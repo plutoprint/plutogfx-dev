@@ -1556,6 +1556,21 @@ static int pdf_canvas_write_to_unicode(plutogfx_pdf_canvas_t* canvas, const plut
     return cmap_stream.object;
 }
 
+#define PDF_SUBSET_TAG_LENGTH 6
+
+static void pdf_make_subset_tag(const plutogfx_byte_array_t* truetype, char tag[PDF_SUBSET_TAG_LENGTH + 1])
+{
+    uint64_t hash = 0xcbf29ce484222325;
+    for(int i = 0; i < truetype->size; i++) {
+        hash ^= truetype->data[i];
+        hash *= 0x100000001b3;
+    }
+
+    for(int i = 0; i < PDF_SUBSET_TAG_LENGTH; i++, hash /= 26)
+        tag[i] = 'A' + hash % 26;
+    tag[PDF_SUBSET_TAG_LENGTH] = '\0';
+}
+
 static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_subset_t* subset)
 {
     plutogfx_font_subset_info_t info;
@@ -1566,6 +1581,9 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
     plutogfx_array_init(&widths);
     plutogfx_font_subset_to_truetype(subset, &truetype, &widths, &info);
 
+    char tag[PDF_SUBSET_TAG_LENGTH + 1];
+    pdf_make_subset_tag(&truetype, tag);
+
     const pdf_stream_object_t font_file_stream = pdf_canvas_begin_stream(canvas, -1, true, "/Length1 %d\n", truetype.size);
     pdf_canvas_write_stream_data(canvas, &font_file_stream, truetype.data, truetype.size);
     pdf_canvas_end_stream(canvas, &font_file_stream);
@@ -1575,7 +1593,7 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
     plutogfx_output_stream_printf(canvas->output,
                                   "<<\n"
                                   "/Type /FontDescriptor\n"
-                                  "/FontName /%s\n"
+                                  "/FontName /%s+%s\n"
                                   "/Flags 4\n"
                                   "/FontBBox [%g %g %g %g]\n"
                                   "/ItalicAngle %g\n"
@@ -1585,7 +1603,7 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
                                   "/StemV 80\n"
                                   "/FontFile2 %d 0 R\n"
                                   ">>\n",
-                                  info.name, info.bbox[0], info.bbox[1], info.bbox[2], info.bbox[3],
+                                  tag, info.name, info.bbox[0], info.bbox[1], info.bbox[2], info.bbox[3],
                                   info.italic_angle, info.ascent, info.descent, info.cap_height, font_file_stream.object);
     pdf_canvas_end_object(canvas);
 
@@ -1594,12 +1612,12 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
                                   "<<\n"
                                   "/Type /Font\n"
                                   "/Subtype /CIDFontType2\n"
-                                  "/BaseFont /%s\n"
+                                  "/BaseFont /%s+%s\n"
                                   "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>\n"
                                   "/FontDescriptor %d 0 R\n"
                                   "/CIDToGIDMap /Identity\n"
                                   "/W [0 [",
-                                  info.name, descriptor);
+                                  tag, info.name, descriptor);
     for(int glyph = 0; glyph < widths.size; glyph++)
         plutogfx_output_stream_printf(canvas->output, " %g", widths.data[glyph]);
     plutogfx_output_stream_printf(canvas->output, " ]]\n>>\n");
@@ -1608,15 +1626,15 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
 
     const int to_unicode = pdf_canvas_write_to_unicode(canvas, subset);
 
-    pdf_canvas_begin_object(canvas, subset->id);
+    pdf_canvas_begin_object(canvas, subset->object);
     plutogfx_output_stream_printf(canvas->output,
                                   "<<\n"
                                   "/Type /Font\n"
                                   "/Subtype /Type0\n"
-                                  "/BaseFont /%s\n"
+                                  "/BaseFont /%s+%s\n"
                                   "/Encoding /Identity-H\n"
                                   "/DescendantFonts [%d 0 R]\n",
-                                  info.name, cid_font);
+                                  tag, info.name, cid_font);
     if(to_unicode)
         plutogfx_output_stream_printf(canvas->output, "/ToUnicode %d 0 R\n", to_unicode);
     plutogfx_output_stream_printf(canvas->output, ">>\n");

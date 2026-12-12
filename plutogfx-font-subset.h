@@ -44,7 +44,7 @@ int plutogfx_font_subset_get_glyph_text(const plutogfx_font_subset_t* subset, ui
 bool plutogfx_font_subset_has_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph);
 
 typedef struct {
-    char name[80];
+    char name[64];
     float bbox[4];
     float ascent;
     float descent;
