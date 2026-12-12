@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum {
+typedef enum {
     TAG_UNKNOWN = 0,
     TAG_CIRCLE,
     TAG_CLIP_PATH, // TODO
@@ -25,9 +25,9 @@ enum {
     TAG_SVG,
     TAG_SYMBOL,
     TAG_USE
-};
+} tag_id_t;
 
-enum {
+typedef enum {
     ATTR_UNKNOWN = 0,
     ATTR_CLIP_PATH,
     ATTR_CLIP_PATH_UNITS,
@@ -76,7 +76,7 @@ enum {
     ATTR_Y,
     ATTR_Y1,
     ATTR_Y2
-};
+} attribute_id_t;
 
 #define MAX_NAME 19
 
@@ -92,7 +92,7 @@ static int name_entry_compare(const void* a, const void* b)
     return strcmp(name, entry->name);
 }
 
-static int lookupid(const char* data, size_t length, const name_entry_t* table, size_t count)
+static int lookup_name_id(const char* data, size_t length, const name_entry_t* table, size_t count)
 {
     if(length > MAX_NAME)
         return 0;
@@ -108,7 +108,7 @@ static int lookupid(const char* data, size_t length, const name_entry_t* table, 
     return entry->id;
 }
 
-static int elementid(const char* data, size_t length)
+static tag_id_t lookup_tag_id(const char* data, size_t length)
 {
     static const name_entry_t table[] = {
         {"circle", TAG_CIRCLE},
@@ -130,10 +130,10 @@ static int elementid(const char* data, size_t length)
         {"use", TAG_USE}
     };
 
-    return lookupid(data, length, table, sizeof(table));
+    return lookup_name_id(data, length, table, sizeof(table));
 }
 
-static int attributeid(const char* data, size_t length)
+static attribute_id_t lookup_attribute_id(const char* data, size_t length)
 {
     static const name_entry_t table[] = {
         {"clip-path", ATTR_CLIP_PATH},
@@ -186,10 +186,10 @@ static int attributeid(const char* data, size_t length)
         {"y2", ATTR_Y2}
     };
 
-    return lookupid(data, length, table, sizeof(table));
+    return lookup_name_id(data, length, table, sizeof(table));
 }
 
-static int cssattributeid(const char* data, size_t length)
+static attribute_id_t lookup_css_attribute_id(const char* data, size_t length)
 {
     static const name_entry_t table[] = {
         {"clip-path", ATTR_CLIP_PATH},
@@ -213,7 +213,7 @@ static int cssattributeid(const char* data, size_t length)
         {"visibility", ATTR_VISIBILITY}
     };
 
-    return lookupid(data, length, table, sizeof(table));
+    return lookup_name_id(data, length, table, sizeof(table));
 }
 
 typedef struct {
@@ -222,13 +222,13 @@ typedef struct {
 } string_t;
 
 typedef struct attribute {
-    int id;
+    attribute_id_t id;
     string_t value;
     struct attribute* next;
 } attribute_t;
 
 typedef struct element {
-    int id;
+    tag_id_t tag;
     struct element* parent;
     struct element* last_child;
     struct element* first_child;
@@ -404,7 +404,7 @@ static void hashmap_destroy(hashmap_t* map)
     free(map);
 }
 
-static inline const string_t* find_attribute(const element_t* element, int id, bool inherit)
+static inline const string_t* find_attribute(const element_t* element, attribute_id_t id, bool inherit)
 {
     do {
         const attribute_t* attribute = element->attributes;
@@ -424,7 +424,7 @@ static inline const string_t* find_attribute(const element_t* element, int id, b
     return NULL;
 }
 
-static inline bool has_attribute(const element_t* element, int id)
+static inline bool has_attribute(const element_t* element, attribute_id_t id)
 {
     const attribute_t* attribute = element->attributes;
     while(attribute != NULL) {
@@ -471,7 +471,7 @@ static inline const char* rtrim(const char* begin, const char* end)
     return end;
 }
 
-static bool parse_number(const element_t* element, int id, float* number, bool percent, bool inherit)
+static bool parse_number(const element_t* element, attribute_id_t id, float* number, bool percent, bool inherit)
 {
     const string_t* value = find_attribute(element, id, inherit);
     if(value == NULL)
@@ -573,7 +573,7 @@ static bool parse_length_value(const char** begin, const char* end, length_t* le
     return true;
 }
 
-static bool parse_length(const element_t* element, int id, length_t* length, bool negative, bool inherit)
+static bool parse_length(const element_t* element, attribute_id_t id, length_t* length, bool negative, bool inherit)
 {
     const string_t* value = find_attribute(element, id, inherit);
     if(value == NULL)
@@ -636,7 +636,7 @@ static bool parse_color_value(const char** begin, const char* end, color_t* colo
     return true;
 }
 
-static bool parse_color(const element_t* element, int id, color_t* color, bool inherit)
+static bool parse_color(const element_t* element, attribute_id_t id, color_t* color, bool inherit)
 {
     const string_t* value = find_attribute(element, id, inherit);
     if(value == NULL)
@@ -677,7 +677,7 @@ static bool parse_url_value(const char** begin, const char* end, string_t* id)
 #define IS_STARTNAMECHAR(c) (PLUTOGFX_IS_ALPHA(c) ||  (c) == '_' || (c) == ':')
 #define IS_NAMECHAR(c) (IS_STARTNAMECHAR(c) || PLUTOGFX_IS_NUM(c) || (c) == '-' || (c) == '.')
 
-static bool parse_paint(const element_t* element, int id, paint_t* paint)
+static bool parse_paint(const element_t* element, attribute_id_t id, paint_t* paint)
 {
     const string_t* value = find_attribute(element, id, true);
     if(value == NULL)
@@ -736,7 +736,7 @@ static bool parse_paint(const element_t* element, int id, paint_t* paint)
     return false;
 }
 
-static bool parse_view_box(const element_t* element, int id, plutogfx_rect_t* view_box)
+static bool parse_view_box(const element_t* element, attribute_id_t id, plutogfx_rect_t* view_box)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -788,7 +788,7 @@ typedef struct {
     view_scale_t scale;
 } view_position_t;
 
-static bool parse_view_position(const element_t* element, int id, view_position_t* position)
+static bool parse_view_position(const element_t* element, attribute_id_t id, view_position_t* position)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -830,7 +830,7 @@ static bool parse_view_position(const element_t* element, int id, view_position_
     return !plutogfx_skip_ws(&it, end);
 }
 
-static bool parse_transform(const element_t* element, int id, plutogfx_matrix_t* matrix)
+static bool parse_transform(const element_t* element, attribute_id_t id, plutogfx_matrix_t* matrix)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -838,7 +838,7 @@ static bool parse_transform(const element_t* element, int id, plutogfx_matrix_t*
     return plutogfx_matrix_parse(matrix, value->data, value->length);
 }
 
-static bool parse_points(const element_t* element, int id, plutogfx_path_t* path)
+static bool parse_points(const element_t* element, attribute_id_t id, plutogfx_path_t* path)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -863,12 +863,12 @@ static bool parse_points(const element_t* element, int id, plutogfx_path_t* path
         requires_move = false;
     }
 
-    if(element->id == TAG_POLYGON)
+    if(element->tag == TAG_POLYGON)
         plutogfx_path_close(path);
     return true;
 }
 
-static bool parse_path(const element_t* element, int id, plutogfx_path_t* path)
+static bool parse_path(const element_t* element, attribute_id_t id, plutogfx_path_t* path)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -883,7 +883,7 @@ typedef struct {
     size_t size;
 } stroke_dash_array_t;
 
-static bool parse_dash_array(const element_t* element, int id, stroke_dash_array_t* dash_array)
+static bool parse_dash_array(const element_t* element, attribute_id_t id, stroke_dash_array_t* dash_array)
 {
     const string_t* value = find_attribute(element, id, true);
     if(value == NULL)
@@ -900,7 +900,7 @@ static bool parse_dash_array(const element_t* element, int id, stroke_dash_array
     return true;
 }
 
-static bool parse_line_cap(const element_t* element, int id, plutogfx_line_cap_t* line_cap)
+static bool parse_line_cap(const element_t* element, attribute_id_t id, plutogfx_line_cap_t* line_cap)
 {
     const string_t* value = find_attribute(element, id, true);
     if(value == NULL)
@@ -916,7 +916,7 @@ static bool parse_line_cap(const element_t* element, int id, plutogfx_line_cap_t
     return !plutogfx_skip_ws(&it, end);
 }
 
-static bool parse_line_join(const element_t* element, int id, plutogfx_line_join_t* line_join)
+static bool parse_line_join(const element_t* element, attribute_id_t id, plutogfx_line_join_t* line_join)
 {
     const string_t* value = find_attribute(element, id, true);
     if(value == NULL)
@@ -932,7 +932,7 @@ static bool parse_line_join(const element_t* element, int id, plutogfx_line_join
     return !plutogfx_skip_ws(&it, end);
 }
 
-static bool parse_fill_rule(const element_t* element, int id, plutogfx_fill_rule_t* fill_rule)
+static bool parse_fill_rule(const element_t* element, attribute_id_t id, plutogfx_fill_rule_t* fill_rule)
 {
     const string_t* value = find_attribute(element, id, true);
     if(value == NULL)
@@ -946,7 +946,7 @@ static bool parse_fill_rule(const element_t* element, int id, plutogfx_fill_rule
     return !plutogfx_skip_ws(&it, end);
 }
 
-static bool parse_spread_method(const element_t* element, int id, plutogfx_spread_method_t* spread_method)
+static bool parse_spread_method(const element_t* element, attribute_id_t id, plutogfx_spread_method_t* spread_method)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -967,7 +967,7 @@ typedef enum {
     display_none
 } display_t;
 
-static bool parse_display(const element_t* element, int id, display_t* display)
+static bool parse_display(const element_t* element, attribute_id_t id, display_t* display)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -987,7 +987,7 @@ typedef enum {
     visibility_collapse
 } visibility_t;
 
-static bool parse_visibility(const element_t* element, int id, visibility_t* visibility)
+static bool parse_visibility(const element_t* element, attribute_id_t id, visibility_t* visibility)
 {
     const string_t* value = find_attribute(element, id, true);
     if(value == NULL)
@@ -1008,7 +1008,7 @@ typedef enum {
     units_type_user_space_on_use
 } units_type_t;
 
-static bool parse_units_type(const element_t* element, int id, units_type_t* units_type)
+static bool parse_units_type(const element_t* element, attribute_id_t id, units_type_t* units_type)
 {
     const string_t* value = find_attribute(element, id, false);
     if(value == NULL)
@@ -1061,7 +1061,7 @@ void plutogfx_otsvg_document_destroy(plutogfx_otsvg_document_t* document)
 }
 
 static void add_attribute(element_t* element, plutogfx_otsvg_document_t* document,
-    int id, const char* data, size_t length)
+    attribute_id_t id, const char* data, size_t length)
 {
     attribute_t* attribute = heap_alloc(document->heap, sizeof(attribute_t));
     attribute->id = id;
@@ -1083,7 +1083,7 @@ static void parse_style(const char* data, int length,
         data = it++;
         while(it < end && IS_CSS_NAMECHAR(*it))
             ++it;
-        int id = cssattributeid(data, it - data);
+        attribute_id_t id = lookup_css_attribute_id(data, it - data);
         plutogfx_skip_ws(&it, end);
         if(it >= end || *it != ':')
             return;
@@ -1107,7 +1107,7 @@ static bool parse_attributes(const char** begin, const char* end,
         const char* data = it++;
         while(it < end && IS_NAMECHAR(*it))
             ++it;
-        int id = attributeid(data, it - data);
+        attribute_id_t id = lookup_attribute_id(data, it - data);
         plutogfx_skip_ws(&it, end);
         if(it >= end || *it != '=')
             return false;
@@ -1252,8 +1252,8 @@ plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* da
             if(it >= end || *it != '>')
                 goto error;
             if(ignoring == 0) {
-                int id = elementid(begin, it - begin);
-                if(id != current->id)
+                tag_id_t tag = lookup_tag_id(begin, it - begin);
+                if(tag != current->tag)
                     goto error;
                 current = current->parent;
             } else {
@@ -1273,21 +1273,21 @@ plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* da
         if(ignoring > 0) {
             ++ignoring;
         } else {
-            int id = elementid(begin, it - begin);
-            if(id == TAG_UNKNOWN) {
+            tag_id_t tag = lookup_tag_id(begin, it - begin);
+            if(tag == TAG_UNKNOWN) {
                 ignoring = 1;
             } else {
                 if(document->root_element && current == NULL)
                     goto error;
                 element = heap_alloc(document->heap, sizeof(element_t));
-                element->id = id;
+                element->tag = tag;
                 element->parent = NULL;
                 element->next_sibling = NULL;
                 element->first_child = NULL;
                 element->last_child = NULL;
                 element->attributes = NULL;
                 if(document->root_element == NULL) {
-                    if(element->id != TAG_SVG)
+                    if(element->tag != TAG_SVG)
                         goto error;
                     document->root_element = element;
                 } else {
@@ -1327,39 +1327,6 @@ plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* da
     }
 
     if(it == end && ignoring == 0 && current == NULL && document->root_element) {
-        length_t w = {100, length_type_percent};
-        length_t h = {100, length_type_percent};
-
-        parse_length(document->root_element, ATTR_WIDTH, &w, false, false);
-        parse_length(document->root_element, ATTR_HEIGHT, &h, false, false);
-
-        float intrinsic_width = convert_length(&w, width);
-        float intrinsic_height = convert_length(&h, height);
-        if(intrinsic_width <= 0.f || intrinsic_height <= 0.f) {
-            plutogfx_rect_t view_box = PLUTOGFX_EMPTY_RECT;
-            if(parse_view_box(document->root_element, ATTR_VIEW_BOX, &view_box)) {
-                float intrinsic_ratio = view_box.w / view_box.h;
-                if(intrinsic_width <= 0.f && intrinsic_height > 0.f) {
-                    intrinsic_width = intrinsic_height * intrinsic_ratio;
-                } else if(intrinsic_width > 0.f && intrinsic_height <= 0.f) {
-                    intrinsic_height = intrinsic_width / intrinsic_ratio;
-                } else {
-                    intrinsic_width = view_box.w;
-                    intrinsic_height = view_box.h;
-                }
-            } else {
-                if(intrinsic_width == -1)
-                    intrinsic_width = 300;
-                if(intrinsic_height == -1) {
-                    intrinsic_height = 150;
-                }
-            }
-        }
-
-        if(intrinsic_width <= 0.f || intrinsic_height <= 0.f)
-            goto error;
-        document->width = intrinsic_width;
-        document->height = intrinsic_height;
         return document;
     }
 
@@ -1530,7 +1497,7 @@ static void resolve_gradient_stops(const render_context_t* context, const elemen
 {
     const element_t* child = element->first_child;
     while(child && stops->size < MAX_STOPS) {
-        if(child->id == TAG_STOP) {
+        if(child->tag == TAG_STOP) {
             float offset = 0.f;
             float stop_opacity = 1.f;
             color_t stop_color = {color_type_fixed, 0xFF000000};
@@ -1573,7 +1540,7 @@ static void collect_gradient_attributes(const element_t* element, gradient_attri
         attributes->transform = element;
     if(attributes->stops == NULL) {
         for(const element_t* child = element->first_child; child; child = child->next_sibling) {
-            if(child->id == TAG_STOP) {
+            if(child->tag == TAG_STOP) {
                 attributes->stops = element;
                 break;
             }
@@ -1624,7 +1591,7 @@ static plutogfx_shader_t* create_linear_gradient_shader(render_state_t* state,
     const element_t* current = element;
     for(int i = 0; i < MAX_GRADIENT_DEPTH; ++i) {
         collect_gradient_attributes(current, &attributes.base);
-        if(current->id == TAG_LINEAR_GRADIENT) {
+        if(current->tag == TAG_LINEAR_GRADIENT) {
             if(attributes.x1 == NULL && has_attribute(current, ATTR_X1))
                 attributes.x1 = current;
             if(attributes.y1 == NULL && has_attribute(current, ATTR_Y1))
@@ -1637,7 +1604,7 @@ static plutogfx_shader_t* create_linear_gradient_shader(render_state_t* state,
         }
 
         const element_t* ref = resolve_href(context->document, current);
-        if(ref == NULL || !(ref->id == TAG_LINEAR_GRADIENT || ref->id == TAG_RADIAL_GRADIENT))
+        if(ref == NULL || !(ref->tag == TAG_LINEAR_GRADIENT || ref->tag == TAG_RADIAL_GRADIENT))
             break;
         current = ref;
     }
@@ -1691,7 +1658,7 @@ static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state,
     const element_t* current = element;
     for(int i = 0; i < MAX_GRADIENT_DEPTH; ++i) {
         collect_gradient_attributes(current, &attributes.base);
-        if(current->id == TAG_RADIAL_GRADIENT) {
+        if(current->tag == TAG_RADIAL_GRADIENT) {
             if(attributes.cx == NULL && has_attribute(current, ATTR_CX))
                 attributes.cx = current;
             if(attributes.cy == NULL && has_attribute(current, ATTR_CY))
@@ -1706,7 +1673,7 @@ static plutogfx_shader_t* create_radial_gradient_shader(render_state_t* state,
         }
 
         const element_t* ref = resolve_href(context->document, current);
-        if(ref == NULL || !(ref->id == TAG_LINEAR_GRADIENT || ref->id == TAG_RADIAL_GRADIENT))
+        if(ref == NULL || !(ref->tag == TAG_LINEAR_GRADIENT || ref->tag == TAG_RADIAL_GRADIENT))
             break;
         current = ref;
     }
@@ -1764,9 +1731,9 @@ static bool resolve_paint(render_state_t* state, const render_context_t* context
     if(paint->type == paint_type_url) {
         const element_t* ref = find_element(context->document, &paint->id);
         if(ref) {
-            if(ref->id == TAG_LINEAR_GRADIENT)
+            if(ref->tag == TAG_LINEAR_GRADIENT)
                 result->shader = create_linear_gradient_shader(state, context, ref);
-            else if(ref->id == TAG_RADIAL_GRADIENT)
+            else if(ref->tag == TAG_RADIAL_GRADIENT)
                 result->shader = create_radial_gradient_shader(state, context, ref);
             if(result->shader) {
                 return true;
@@ -1961,10 +1928,37 @@ static void render_symbol(const element_t* element, const render_context_t* cont
     render_state_end(&new_state);
 }
 
+static void render_root(const element_t* element, const render_context_t* context, render_state_t* state)
+{
+    const float viewport_width = context->document->width;
+    const float viewport_height = context->document->height;
+
+    length_t w = {100, length_type_percent};
+    length_t h = {100, length_type_percent};
+
+    parse_length(element, ATTR_WIDTH, &w, false, false);
+    parse_length(element, ATTR_HEIGHT, &h, false, false);
+
+    const float width = convert_length(&w, viewport_width);
+    const float height = convert_length(&h, viewport_height);
+    if(width <= 0.f || height <= 0.f || is_display_none(element))
+        return;
+    render_state_t new_state;
+    render_state_begin(element, &new_state, state);
+
+    new_state.view_width = width;
+    new_state.view_height = height;
+    plutogfx_matrix_scale(&new_state.matrix, viewport_width / width, viewport_height / height);
+
+    apply_view_transform(&new_state, width, height);
+    render_children(element, context, &new_state);
+    render_state_end(&new_state);
+}
+
 static void render_svg(const element_t* element, const render_context_t* context, render_state_t* state)
 {
     if(element->parent == NULL) {
-        render_symbol(element, context, state, 0.f, 0.f, context->document->width, context->document->height);
+        render_root(element, context, state);
         return;
     }
 
@@ -2008,7 +2002,7 @@ static void render_use(const element_t* element, const render_context_t* context
 
     const element_t* parent = ref->parent;
     ref->parent = (element_t*)(element);
-    if(ref->id == TAG_SVG || ref->id == TAG_SYMBOL) {
+    if(ref->tag == TAG_SVG || ref->tag == TAG_SYMBOL) {
         render_svg(ref, context, &new_state);
     } else {
         render_element(ref, context, &new_state);
@@ -2437,7 +2431,7 @@ static void render_image(const element_t* element, const render_context_t* conte
 
 static void render_element(const element_t* element, const render_context_t* context, render_state_t* state)
 {
-    switch(element->id) {
+    switch(element->tag) {
     case TAG_SVG:
         render_svg(element, context, state);
         break;
@@ -2468,6 +2462,8 @@ static void render_element(const element_t* element, const render_context_t* con
         break;
     case TAG_IMAGE:
         render_image(element, context, state);
+        break;
+    default:
         break;
     }
 }
