@@ -3,16 +3,12 @@
 
 #include "plutogfx-font.h"
 
-typedef struct _plutogfx_color_glyph_painter plutogfx_color_glyph_painter_t;
+typedef struct _plutogfx_color_glyph plutogfx_color_glyph_t;
 
-plutogfx_color_glyph_painter_t* plutogfx_color_glyph_painter_create(void);
-void plutogfx_color_glyph_painter_destroy(plutogfx_color_glyph_painter_t* painter);
+plutogfx_color_glyph_t* plutogfx_color_glyph_create(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph);
+void plutogfx_color_glyph_get_extents(const plutogfx_color_glyph_t* color_glyph, plutogfx_rect_t* extents);
 
-bool plutogfx_measure_color_glyph(plutogfx_color_glyph_painter_t* painter,
-    const plutogfx_unscaled_font_t* unscaled, uint32_t glyph, plutogfx_rect_t* extents);
-
-void plutogfx_paint_color_glyph(plutogfx_color_glyph_painter_t* painter,
-    const plutogfx_unscaled_font_t* unscaled, uint32_t glyph,
-    plutogfx_canvas_t* canvas, const plutogfx_paint_t* foreground);
+void plutogfx_color_glyph_paint(plutogfx_color_glyph_t* color_glyph, plutogfx_canvas_t* canvas);
+void plutogfx_color_glyph_destroy(plutogfx_color_glyph_t* color_glyph);
 
 #endif // PLUTOGFX_COLOR_GLYPH_H

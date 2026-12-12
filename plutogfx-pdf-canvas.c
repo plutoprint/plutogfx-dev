@@ -64,8 +64,6 @@ typedef struct {
     pdf_target_t* page;
     pdf_target_t* target;
 
-    plutogfx_color_glyph_painter_t* color_glyph_painter;
-
     pdf_named_dest_array_t named_dests;
     pdf_gstate_entry_array_t gstate_entries;
     pdf_image_entry_array_t image_entries;
@@ -150,8 +148,6 @@ static void pdf_canvas_destroy(void* closure)
         canvas->target = target->parent;
         pdf_target_destroy(target);
     }
-
-    plutogfx_color_glyph_painter_destroy(canvas->color_glyph_painter);
 
     for(int i = 0; i < canvas->named_dests.size; i++)
         free(canvas->named_dests.data[i].anchor_name);
@@ -1211,15 +1207,17 @@ static void pdf_canvas_add_form_resource(plutogfx_pdf_canvas_t* canvas, int form
 
 static int pdf_canvas_write_form(plutogfx_pdf_canvas_t* canvas, const pdf_target_t* layer);
 
-static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, const plutogfx_unscaled_font_t* unscaled,
-    uint32_t face_glyph, const plutogfx_rect_t* extents)
+static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, plutogfx_color_glyph_t* color_glyph)
 {
-    pdf_target_t* form = pdf_target_create(canvas->target, extents);
+    plutogfx_rect_t extents;
+    plutogfx_color_glyph_get_extents(color_glyph, &extents);
+
+    pdf_target_t* form = pdf_target_create(canvas->target, &extents);
     canvas->target = form;
 
     plutogfx_canvas_save_state(&canvas->base);
-    plutogfx_canvas_set_state(&canvas->base, &PLUTOGFX_IDENTITY_MATRIX, extents);
-    plutogfx_paint_color_glyph(canvas->color_glyph_painter, unscaled, face_glyph, &canvas->base, NULL);
+    plutogfx_canvas_set_state(&canvas->base, &PLUTOGFX_IDENTITY_MATRIX, &extents);
+    plutogfx_color_glyph_paint(color_glyph, &canvas->base);
     plutogfx_canvas_restore_state(&canvas->base);
 
     canvas->target = form->parent;
@@ -1235,15 +1233,12 @@ static int pdf_canvas_get_color_glyph_form(plutogfx_pdf_canvas_t* canvas, pdf_fo
         plutogfx_array_resize(&font->color_forms, subset_glyph + 1, -1);
     int* form = &font->color_forms.data[subset_glyph];
     if(*form == -1) {
-        plutogfx_rect_t extents;
-        if(plutogfx_unscaled_font_has_color_glyph(font->subset->unscaled, face_glyph)) {
-            if(canvas->color_glyph_painter == NULL)
-                canvas->color_glyph_painter = plutogfx_color_glyph_painter_create();
-            if(plutogfx_measure_color_glyph(canvas->color_glyph_painter, font->subset->unscaled, face_glyph, &extents)) {
-                *form = pdf_canvas_write_color_glyph_form(canvas, font->subset->unscaled, face_glyph, &extents);
-            }
-        } else {
+        plutogfx_color_glyph_t* color_glyph = plutogfx_color_glyph_create(font->subset->unscaled, face_glyph);
+        if(color_glyph == NULL) {
             *form = 0;
+        } else {
+            *form = pdf_canvas_write_color_glyph_form(canvas, color_glyph);
+            plutogfx_color_glyph_destroy(color_glyph);
         }
     }
 
@@ -1831,8 +1826,6 @@ static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, pl
     canvas->output = output;
     canvas->page = NULL;
     canvas->target = NULL;
-
-    canvas->color_glyph_painter = NULL;
 
     canvas->page_width = 0;
     canvas->page_height = 0;

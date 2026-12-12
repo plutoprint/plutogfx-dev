@@ -1281,31 +1281,28 @@ plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* da
             ++ignoring;
         } else {
             tag_id_t tag = lookup_tag_id(begin, it - begin);
+            if(current == NULL && tag != TAG_SVG)
+                goto error;
             if(tag == TAG_UNKNOWN) {
                 ignoring = 1;
             } else {
-                if(document->root_element && current == NULL)
+                if(current == NULL && document->root_element)
                     goto error;
                 element = heap_alloc(document->heap, sizeof(element_t));
                 element->tag = tag;
-                element->parent = NULL;
+                element->parent = current;
                 element->next_sibling = NULL;
                 element->first_child = NULL;
                 element->last_child = NULL;
                 element->attributes = NULL;
-                if(document->root_element == NULL) {
-                    if(element->tag != TAG_SVG)
-                        goto error;
+                if(current == NULL) {
                     document->root_element = element;
+                } else if(current->last_child) {
+                    current->last_child->next_sibling = element;
+                    current->last_child = element;
                 } else {
-                    element->parent = current;
-                    if(current->last_child) {
-                        current->last_child->next_sibling = element;
-                        current->last_child = element;
-                    } else {
-                        current->last_child = element;
-                        current->first_child = element;
-                    }
+                    current->last_child = element;
+                    current->first_child = element;
                 }
             }
         }
