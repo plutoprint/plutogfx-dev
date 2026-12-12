@@ -1,7 +1,7 @@
 #ifndef PLUTOGFX_FONT_SUBSET_H
 #define PLUTOGFX_FONT_SUBSET_H
 
-#include "plutogfx.h"
+#include "plutogfx-font.h"
 #include "plutogfx-array.h"
 
 typedef struct hb_font_t hb_font_t;
@@ -15,13 +15,8 @@ typedef struct {
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_text_range_t, plutogfx_text_range_array_t);
 
 typedef struct {
-    plutogfx_font_face_t* face;
-    hb_font_t* font;
+    plutogfx_unscaled_font_t* unscaled;
     hb_map_t* glyphs;
-    int units_per_em;
-    float embolden;
-    float* coords;
-    unsigned int num_coords;
     plutogfx_text_range_array_t text_ranges;
     plutogfx_uint16_array_t text;
 } plutogfx_font_subset_t;
@@ -31,14 +26,7 @@ PLUTOGFX_ARRAY_TYPEDEF(plutogfx_font_subset_t*, plutogfx_font_subset_array_t);
 plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font);
 void plutogfx_font_subset_destroy(plutogfx_font_subset_t* subset);
 
-bool plutogfx_font_subset_matches(const plutogfx_font_subset_t* subset, const plutogfx_font_t* font);
 uint32_t plutogfx_font_subset_map_glyph(const plutogfx_font_subset_t* subset, uint32_t face_glyph);
-int plutogfx_font_subset_get_glyph_advance(const plutogfx_font_subset_t* subset, uint32_t face_glyph);
-bool plutogfx_font_subset_get_glyph_extents(const plutogfx_font_subset_t* subset, uint32_t face_glyph, plutogfx_rect_t* extents);
-
-bool plutogfx_font_subset_has_color_glyph(const plutogfx_font_subset_t* subset, uint32_t face_glyph);
-void plutogfx_font_subset_paint_color_glyph(const plutogfx_font_subset_t* subset, uint32_t face_glyph,
-    plutogfx_canvas_t* canvas, const plutogfx_paint_t* foreground);
 
 int plutogfx_font_subset_get_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph, const uint16_t** text);
 bool plutogfx_font_subset_has_glyph_text(const plutogfx_font_subset_t* subset, uint32_t subset_glyph);

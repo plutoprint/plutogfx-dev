@@ -1022,7 +1022,7 @@ static bool parse_units_type(const element_t* element, int id, units_type_t* uni
     return !plutogfx_skip_ws(&it, end);
 }
 
-struct plutogfx_otsvg_document {
+struct _plutogfx_otsvg_document {
     heap_t* heap;
     plutogfx_path_t* path;
     hashmap_t* id_cache;

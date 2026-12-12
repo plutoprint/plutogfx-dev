@@ -3,7 +3,7 @@
 
 #include "plutogfx.h"
 
-typedef struct plutogfx_otsvg_document plutogfx_otsvg_document_t;
+typedef struct _plutogfx_otsvg_document plutogfx_otsvg_document_t;
 
 plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* data, int length,
     float width, float height, plutogfx_destroy_func_t destroy_func, void* closure);

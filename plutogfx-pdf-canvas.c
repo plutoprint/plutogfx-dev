@@ -2,6 +2,7 @@
 #include "plutogfx-stream.h"
 #include "plutogfx-shader.h"
 #include "plutogfx-image.h"
+#include "plutogfx-color-glyph.h"
 #include "plutogfx-font-subset.h"
 
 #include <math.h>
@@ -62,6 +63,8 @@ typedef struct {
     plutogfx_output_stream_t* output;
     pdf_target_t* page;
     pdf_target_t* target;
+
+    plutogfx_color_glyph_painter_t* color_glyph_painter;
 
     pdf_named_dest_array_t named_dests;
     pdf_gstate_entry_array_t gstate_entries;
@@ -147,6 +150,8 @@ static void pdf_canvas_destroy(void* closure)
         canvas->target = target->parent;
         pdf_target_destroy(target);
     }
+
+    plutogfx_color_glyph_painter_destroy(canvas->color_glyph_painter);
 
     for(int i = 0; i < canvas->named_dests.size; i++)
         free(canvas->named_dests.data[i].anchor_name);
@@ -1036,7 +1041,7 @@ static pdf_font_t* pdf_canvas_get_font(plutogfx_pdf_canvas_t* canvas, const plut
 {
     for(int i = 0; i < canvas->fonts.size; i++) {
         pdf_font_t* pdf_font = canvas->fonts.data[i];
-        if(plutogfx_font_subset_matches(pdf_font->subset, font)) {
+        if(plutogfx_unscaled_font_matches(pdf_font->subset->unscaled, font)) {
             return pdf_font;
         }
     }
@@ -1058,7 +1063,7 @@ typedef struct {
 static void pdf_text_write_glyphs(plutogfx_output_stream_t* stream, const plutogfx_font_subset_t* subset,
     const plutogfx_glyph_t* glyphs, int num_glyphs, float size, float slant, pdf_text_pen_t* pen)
 {
-    const float font_scale = size / subset->units_per_em;
+    const float font_scale = size / subset->unscaled->units_per_em;
     const float text_scale = size / 1000.f;
 
     bool in_array = false;
@@ -1092,7 +1097,7 @@ static void pdf_text_write_glyphs(plutogfx_output_stream_t* stream, const plutog
         if(adjust)
             pen->x += adjustment * text_scale;
         plutogfx_output_stream_printf(stream, "%04X", plutogfx_font_subset_map_glyph(subset, glyph->index));
-        pen->x += plutogfx_font_subset_get_glyph_advance(subset, glyph->index) * font_scale;
+        pen->x += plutogfx_unscaled_font_get_glyph_advance(subset->unscaled, glyph->index) * font_scale;
     }
 
     if(in_array) {
@@ -1157,7 +1162,7 @@ static void pdf_canvas_add_form_resource(plutogfx_pdf_canvas_t* canvas, int form
 
 static int pdf_canvas_write_form(plutogfx_pdf_canvas_t* canvas, const pdf_target_t* layer);
 
-static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_subset_t* subset,
+static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, const plutogfx_unscaled_font_t* unscaled,
     uint32_t face_glyph, const plutogfx_rect_t* extents)
 {
     pdf_target_t* form = pdf_target_create(canvas->target, extents);
@@ -1165,7 +1170,7 @@ static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, cons
 
     plutogfx_canvas_save_state(&canvas->base);
     plutogfx_canvas_set_state(&canvas->base, &PLUTOGFX_IDENTITY_MATRIX, extents);
-    plutogfx_font_subset_paint_color_glyph(subset, face_glyph, &canvas->base, NULL);
+    plutogfx_paint_color_glyph(canvas->color_glyph_painter, unscaled, face_glyph, &canvas->base, NULL);
     plutogfx_canvas_restore_state(&canvas->base);
 
     canvas->target = form->parent;
@@ -1182,9 +1187,12 @@ static int pdf_canvas_get_color_glyph_form(plutogfx_pdf_canvas_t* canvas, pdf_fo
     int* form = &font->color_forms.data[subset_glyph];
     if(*form == -1) {
         plutogfx_rect_t extents;
-        if(plutogfx_font_subset_has_color_glyph(font->subset, face_glyph)
-            && plutogfx_font_subset_get_glyph_extents(font->subset, face_glyph, &extents)) {
-            *form = pdf_canvas_write_color_glyph_form(canvas, font->subset, face_glyph, &extents);
+        if(plutogfx_unscaled_font_has_color_glyph(font->subset->unscaled, face_glyph)) {
+            if(canvas->color_glyph_painter == NULL)
+                canvas->color_glyph_painter = plutogfx_color_glyph_painter_create();
+            if(plutogfx_measure_color_glyph(canvas->color_glyph_painter, font->subset->unscaled, face_glyph, &extents)) {
+                *form = pdf_canvas_write_color_glyph_form(canvas, font->subset->unscaled, face_glyph, &extents);
+            }
         } else {
             *form = 0;
         }
@@ -1195,7 +1203,7 @@ static int pdf_canvas_get_color_glyph_form(plutogfx_pdf_canvas_t* canvas, pdf_fo
 
 static void pdf_canvas_draw_color_glyphs(plutogfx_pdf_canvas_t* canvas, pdf_font_t* font, const plutogfx_glyph_run_t* glyph_run)
 {
-    const float scale = plutogfx_font_get_size(glyph_run->font) / font->subset->units_per_em;
+    const float scale = plutogfx_font_get_size(glyph_run->font) / font->subset->unscaled->units_per_em;
     const float slant = plutogfx_font_get_slant(glyph_run->font);
     for(int i = 0; i < glyph_run->num_glyphs; i++) {
         const plutogfx_glyph_t* glyph = &glyph_run->glyphs[i];
@@ -1230,7 +1238,7 @@ static void pdf_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_t*
         plutogfx_output_stream_printf(stream, "1 Tr\n");
     pdf_canvas_write_glyph_run(canvas, font->subset, glyph_run);
     plutogfx_output_stream_printf(stream, "ET\n");
-    if(stroke_data == NULL && plutogfx_font_face_has_color(font->subset->face))
+    if(stroke_data == NULL && plutogfx_font_face_has_color(font->subset->unscaled->face))
         pdf_canvas_draw_color_glyphs(canvas, font, glyph_run);
     plutogfx_output_stream_printf(stream, "Q\n");
 }
@@ -1680,7 +1688,7 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, const pdf_font_
     plutogfx_array_init(&advances);
     plutogfx_font_subset_to_truetype(subset, &truetype, &advances, &info);
 
-    const float scale = 1000.f / subset->units_per_em;
+    const float scale = 1000.f / subset->unscaled->units_per_em;
 
     char tag[PDF_SUBSET_TAG_LENGTH + 1];
     pdf_make_subset_tag(&truetype, tag);
@@ -1772,6 +1780,8 @@ static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, pl
     canvas->output = output;
     canvas->page = NULL;
     canvas->target = NULL;
+
+    canvas->color_glyph_painter = NULL;
 
     canvas->page_width = 0;
     canvas->page_height = 0;

@@ -229,6 +229,82 @@ void plutogfx_font_destroy(plutogfx_font_t* font)
     }
 }
 
+plutogfx_unscaled_font_t* plutogfx_unscaled_font_create(const plutogfx_font_t* font)
+{
+    plutogfx_unscaled_font_t* unscaled = malloc(sizeof(plutogfx_unscaled_font_t));
+    plutogfx_init_reference(unscaled);
+    unscaled->face = plutogfx_font_face_reference(font->face);
+    unscaled->hb = hb_font_create(font->face->hb);
+    unscaled->units_per_em = hb_face_get_upem(font->face->hb);
+    unscaled->embolden = font->embolden;
+
+    unsigned int num_coords = 0;
+    const float* coords = hb_font_get_var_coords_design(font->hb, &num_coords);
+    if(num_coords == 0) {
+        unscaled->coords = NULL;
+        unscaled->num_coords = 0;
+    } else {
+        unscaled->coords = malloc(num_coords * sizeof(float));
+        memcpy(unscaled->coords, coords, num_coords * sizeof(float));
+        unscaled->num_coords = num_coords;
+    }
+
+    hb_font_set_synthetic_bold(unscaled->hb, unscaled->embolden, unscaled->embolden, false);
+    hb_font_set_var_coords_design(unscaled->hb, unscaled->coords, unscaled->num_coords);
+    hb_font_make_immutable(unscaled->hb);
+    return unscaled;
+}
+
+plutogfx_unscaled_font_t* plutogfx_unscaled_font_reference(plutogfx_unscaled_font_t* unscaled)
+{
+    plutogfx_increment_reference(unscaled);
+    return unscaled;
+}
+
+void plutogfx_unscaled_font_destroy(plutogfx_unscaled_font_t* unscaled)
+{
+    if(plutogfx_destroy_reference(unscaled)) {
+        plutogfx_font_face_destroy(unscaled->face);
+        hb_font_destroy(unscaled->hb);
+        free(unscaled->coords);
+        free(unscaled);
+    }
+}
+
+bool plutogfx_unscaled_font_matches(const plutogfx_unscaled_font_t* unscaled, const plutogfx_font_t* font)
+{
+    unsigned int num_coords = 0;
+    const float* coords = hb_font_get_var_coords_design(font->hb, &num_coords);
+    return unscaled->face == font->face && unscaled->embolden == font->embolden && unscaled->num_coords == num_coords
+        && (num_coords == 0 || memcmp(unscaled->coords, coords, num_coords * sizeof(float)) == 0);
+}
+
+int plutogfx_unscaled_font_get_glyph_advance(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
+{
+    const int advance = hb_font_get_glyph_h_advance(unscaled->hb, glyph);
+    return advance > 0 ? (advance > 0xFFFF ? 0xFFFF : advance) : 0;
+}
+
+bool plutogfx_unscaled_font_has_color_glyph(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
+{
+    if(!unscaled->face->has_color)
+        return false;
+    hb_face_t* face = unscaled->face->hb;
+    if(hb_ot_color_glyph_has_paint(face, glyph)
+        || hb_ot_color_glyph_get_layers(face, glyph, 0, NULL, NULL) > 0)
+        return true;
+    hb_blob_t* svg = hb_ot_color_glyph_reference_svg(face, glyph);
+    bool has_color = hb_blob_get_length(svg) > 0;
+    hb_blob_destroy(svg);
+    if(!has_color) {
+        hb_blob_t* png = hb_ot_color_glyph_reference_png(unscaled->hb, glyph);
+        has_color = hb_blob_get_length(png) > 0;
+        hb_blob_destroy(png);
+    }
+
+    return has_color;
+}
+
 PLUTOGFX_ARRAY_TYPEDEF(hb_feature_t, plutogfx_hb_feature_array_t);
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_text_shape_glyph_t, plutogfx_text_shape_glyph_array_t);
 
