@@ -257,6 +257,40 @@ static void pdf_canvas_restore(void* closure)
     plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
 }
 
+static void pdf_canvas_clip_rect(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* rect)
+{
+    plutogfx_pdf_canvas_t* canvas = closure;
+    if(canvas->target == NULL)
+        return;
+    plutogfx_point_t points[4] = {
+        {rect->x, rect->y},
+        {rect->x + rect->w, rect->y},
+        {rect->x + rect->w, rect->y + rect->h},
+        {rect->x, rect->y + rect->h}
+    };
+
+    plutogfx_matrix_map_points(&state->matrix, points, points, 4);
+
+    const bool horizontal_first = points[0].y == points[1].y && points[1].x == points[2].x
+                                  && points[2].y == points[3].y && points[3].x == points[0].x;
+    const bool vertical_first = points[0].x == points[1].x && points[1].y == points[2].y
+                                && points[2].x == points[3].x && points[3].y == points[0].y;
+
+    plutogfx_output_stream_t* stream = canvas->target->stream;
+    if(horizontal_first || vertical_first) {
+        const float x = plutogfx_minf(points[0].x, points[2].x);
+        const float y = plutogfx_minf(points[0].y, points[2].y);
+        const float w = fabsf(points[2].x - points[0].x);
+        const float h = fabsf(points[2].y - points[0].y);
+        plutogfx_output_stream_printf(stream, "%g %g %g %g re W n\n", x, y, w, h);
+        return;
+    }
+
+    plutogfx_output_stream_printf(stream, "%g %g m %g %g l %g %g l %g %g l h W n\n",
+                                  points[0].x, points[0].y, points[1].x, points[1].y,
+                                  points[2].x, points[2].y, points[3].x, points[3].y);
+}
+
 static void pdf_canvas_clip_path(void* closure, const plutogfx_canvas_state_t* state,
     const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule)
 {
@@ -1011,6 +1045,21 @@ static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_c
     }
 }
 
+static void pdf_canvas_draw_rect(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* rect,
+    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+{
+    plutogfx_pdf_canvas_t* canvas = closure;
+    if(canvas->target == NULL)
+        return;
+    plutogfx_output_stream_t* stream = canvas->target->stream;
+    plutogfx_output_stream_printf(stream, "q\n");
+    pdf_canvas_set_paint(canvas, state, paint, stroke_data);
+    write_pdf_matrix(stream, &state->matrix);
+    plutogfx_output_stream_printf(stream, "%g %g %g %g re %s\nQ\n",
+                                  rect->x, rect->y, rect->w, rect->h,
+                                  stroke_data ? "S" : "f");
+}
+
 static void pdf_canvas_draw_path(void* closure, const plutogfx_canvas_state_t* state,
     const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
@@ -1451,7 +1500,9 @@ static const plutogfx_canvas_backend_t pdf_canvas_backend = {
     pdf_canvas_restore,
     pdf_canvas_push_layer,
     pdf_canvas_pop_layer,
+    pdf_canvas_clip_rect,
     pdf_canvas_clip_path,
+    pdf_canvas_draw_rect,
     pdf_canvas_draw_path,
     pdf_canvas_draw_glyphs,
     pdf_canvas_draw_image,

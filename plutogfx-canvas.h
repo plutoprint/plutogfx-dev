@@ -21,9 +21,12 @@ typedef struct {
     void (*push_layer)(void* closure, const plutogfx_canvas_state_t* state);
     void (*pop_layer)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_composite_t* composite);
 
+    void (*clip_rect)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* rect);
     void (*clip_path)(void* closure, const plutogfx_canvas_state_t* state,
         const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule);
 
+    void (*draw_rect)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* rect,
+        const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
     void (*draw_path)(void* closure, const plutogfx_canvas_state_t* state,
         const plutogfx_path_t* path, plutogfx_fill_rule_t fill_rule,
         const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint);
