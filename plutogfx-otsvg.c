@@ -1143,8 +1143,15 @@ static bool parse_attributes(const char** begin, const char* end,
     return true;
 }
 
+static element_t* find_element(const plutogfx_otsvg_document_t* document, const string_t* id)
+{
+    if(document->id_cache && id->length > 0)
+        return hashmap_get(document->id_cache, id->data, id->length);
+    return NULL;
+}
+
 plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* data, int length,
-    float width, float height, plutogfx_destroy_func_t destroy_func, void* closure)
+    const char* id, float width, float height, plutogfx_destroy_func_t destroy_func, void* closure)
 {
     if(length == -1)
         length = strlen(data);
@@ -1327,6 +1334,22 @@ plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_data(const char* da
     }
 
     if(it == end && ignoring == 0 && current == NULL && document->root_element) {
+        if(id == NULL) {
+            return document;
+        }
+
+        const string_t name = {id, strlen(id)};
+        element_t* element = find_element(document, &name);
+        if(element == NULL)
+            goto error;
+        element_t* root = document->root_element;
+        if(element != root) {
+            element->parent = root;
+            element->next_sibling = NULL;
+            root->first_child = element;
+            root->last_child = element;
+        }
+
         return document;
     }
 
@@ -1335,13 +1358,14 @@ error:
     return NULL;
 }
 
-plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_file(const char* filename, float width, float height)
+plutogfx_otsvg_document_t* plutogfx_otsvg_document_load_from_file(const char* filename,
+    const char* id, float width, float height)
 {
     uint8_t* data;
     uint32_t length;
     if(!plutogfx_read_file(filename, &data, &length))
         return NULL;
-    return plutogfx_otsvg_document_load_from_data((const char*)(data), length, width, height, free, data);
+    return plutogfx_otsvg_document_load_from_data((const char*)(data), length, id, width, height, free, data);
 }
 
 typedef enum render_mode {
@@ -1439,12 +1463,6 @@ static float resolve_length(const render_state_t* state, const length_t* length,
     return convert_length(length, maximum);
 }
 
-static element_t* find_element(const plutogfx_otsvg_document_t* document, const string_t* id)
-{
-    if(document->id_cache && id->length > 0)
-        return hashmap_get(document->id_cache, id->data, id->length);
-    return NULL;
-}
 
 static element_t* resolve_href(const plutogfx_otsvg_document_t* document, const element_t* element)
 {
@@ -2477,28 +2495,19 @@ static void render_children(const element_t* element, const render_context_t* co
     }
 }
 
-bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, const char* id,
-    plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix, const plutogfx_color_t* current_color,
+void plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, plutogfx_canvas_t* canvas,
+    const plutogfx_matrix_t* matrix, const plutogfx_color_t* current_color,
     plutogfx_otsvg_palette_func_t palette_func, void* closure)
 {
     render_state_t state;
     state.parent = NULL;
+    state.element = document->root_element;
     state.mode = render_mode_painting;
     state.opacity = 1.f;
     state.matrix = matrix ? *matrix : PLUTOGFX_IDENTITY_MATRIX;
     state.extents = PLUTOGFX_INVALID_RECT;
     state.view_width = document->width;
     state.view_height = document->height;
-    if(id == NULL) {
-        state.element = document->root_element;
-    } else {
-        const string_t name = {id, strlen(id)};
-        const element_t* element = find_element(document, &name);
-        if(element == NULL)
-            return false;
-        state.element = element;
-    }
-
     plutogfx_matrix_t canvas_matrix;
     plutogfx_canvas_get_matrix(canvas, &canvas_matrix);
     plutogfx_matrix_multiply(&state.matrix, &state.matrix, &canvas_matrix);
@@ -2506,7 +2515,6 @@ bool plutogfx_otsvg_document_render(const plutogfx_otsvg_document_t* document, c
     render_context_t context = {document, canvas, current_color, palette_func, closure};
     render_element(state.element, &context, &state);
     plutogfx_canvas_set_matrix(canvas, &canvas_matrix);
-    return true;
 }
 
 float plutogfx_otsvg_document_get_width(const plutogfx_otsvg_document_t* document)
@@ -2519,30 +2527,17 @@ float plutogfx_otsvg_document_get_height(const plutogfx_otsvg_document_t* docume
     return document->height;
 }
 
-bool plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document,
-    const char* id, plutogfx_rect_t* extents)
+void plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document, plutogfx_rect_t* extents)
 {
     render_state_t state;
     state.parent = NULL;
+    state.element = document->root_element;
     state.mode = render_mode_bounding;
     state.opacity = 1.f;
     state.matrix = PLUTOGFX_IDENTITY_MATRIX;
     state.extents = PLUTOGFX_INVALID_RECT;
     state.view_width = document->width;
     state.view_height = document->height;
-    if(id == NULL) {
-        state.element = document->root_element;
-    } else {
-        const string_t name = {id, strlen(id)};
-        const element_t* element = find_element(document, &name);
-        if(element == NULL) {
-            *extents = PLUTOGFX_EMPTY_RECT;
-            return false;
-        }
-
-        state.element = element;
-    }
-
     render_context_t context = {document, NULL, NULL, NULL, NULL};
     render_element(state.element, &context, &state);
     if(PLUTOGFX_IS_VALID_RECT(&state.extents)) {
@@ -2550,6 +2545,4 @@ bool plutogfx_otsvg_document_extents(const plutogfx_otsvg_document_t* document,
     } else {
         *extents = PLUTOGFX_EMPTY_RECT;
     }
-
-    return true;
 }
