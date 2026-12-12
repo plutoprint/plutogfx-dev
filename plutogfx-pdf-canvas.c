@@ -1117,11 +1117,6 @@ static void pdf_canvas_write_glyph_run(plutogfx_pdf_canvas_t* canvas, const plut
     pdf_text_write_glyphs(stream, subset, glyphs + pending, glyph_run->num_glyphs - pending, size, slant, &pen);
 }
 
-static void pdf_canvas_show_glyphs(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
-    const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
-{
-}
-
 static void pdf_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
