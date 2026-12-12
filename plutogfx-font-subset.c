@@ -8,10 +8,10 @@
 
 static const plutogfx_text_range_t empty_text_range = {0, 0};
 
-plutogfx_font_subset_t* plutogfx_font_subset_create(int id, const plutogfx_font_t* font)
+plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font, int object)
 {
     plutogfx_font_subset_t* subset = malloc(sizeof(plutogfx_font_subset_t));
-    subset->id = id;
+    subset->object = object;
     subset->face = plutogfx_font_face_reference(font->face);
     subset->font = hb_font_create(font->face->hb);
     subset->glyphs = hb_map_create();

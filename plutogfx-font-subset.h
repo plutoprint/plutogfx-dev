@@ -15,7 +15,7 @@ typedef struct {
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_text_range_t, plutogfx_text_range_array_t);
 
 typedef struct {
-    int id;
+    int object;
     plutogfx_font_face_t* face;
     hb_font_t* font;
     hb_map_t* glyphs;
@@ -30,7 +30,7 @@ typedef struct {
 
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_font_subset_t*, plutogfx_font_subset_array_t);
 
-plutogfx_font_subset_t* plutogfx_font_subset_create(int id, const plutogfx_font_t* font);
+plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font, int object);
 void plutogfx_font_subset_destroy(plutogfx_font_subset_t* subset);
 
 bool plutogfx_font_subset_matches(const plutogfx_font_subset_t* subset, const plutogfx_font_t* font);

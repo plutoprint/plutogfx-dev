@@ -1000,12 +1000,12 @@ static void pdf_canvas_add_font_resource(plutogfx_pdf_canvas_t* canvas, const pl
 {
     plutogfx_int_array_t* fonts = &canvas->target->resources.fonts;
     for(int i = 0; i < fonts->size; i++) {
-        if(fonts->data[i] == subset->id) {
+        if(fonts->data[i] == subset->object) {
             return;
         }
     }
 
-    plutogfx_array_push(fonts, subset->id);
+    plutogfx_array_push(fonts, subset->object);
 }
 
 static plutogfx_font_subset_t* pdf_canvas_get_font_subset(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_t* font)
@@ -1017,8 +1017,7 @@ static plutogfx_font_subset_t* pdf_canvas_get_font_subset(plutogfx_pdf_canvas_t*
         }
     }
 
-    const int id = pdf_canvas_request_object(canvas);
-    plutogfx_font_subset_t* subset = plutogfx_font_subset_create(id, font);
+    plutogfx_font_subset_t* subset = plutogfx_font_subset_create(font, pdf_canvas_request_object(canvas));
     plutogfx_array_push(&canvas->font_subsets, subset);
     return subset;
 }
@@ -1132,7 +1131,7 @@ static void pdf_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_t*
     pdf_canvas_set_paint(canvas, state, paint, stroke_data);
 
     write_pdf_matrix(stream, &state->matrix);
-    plutogfx_output_stream_printf(stream, "BT\n/F%d %g Tf\n", subset->id, plutogfx_font_get_size(glyph_run->font));
+    plutogfx_output_stream_printf(stream, "BT\n/F%d %g Tf\n", subset->object, plutogfx_font_get_size(glyph_run->font));
     if(stroke_data)
         plutogfx_output_stream_printf(stream, "1 Tr\n");
     pdf_canvas_write_glyph_run(canvas, subset, glyph_run);
