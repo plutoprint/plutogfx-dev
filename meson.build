@@ -30,6 +30,7 @@ plutogfx_sources = [
     'plutogfx-canvas.c',
     'plutogfx-error.c',
     'plutogfx-color.c',
+    'plutogfx-color-glyph.c',
     'plutogfx-font-subset.c',
     'plutogfx-font.c',
     'plutogfx-image.c',
@@ -55,3 +56,4 @@ plutogfx_dep = declare_dependency(
 )
 
 executable('example', 'example.c', dependencies: plutogfx_dep)
+executable('color-glyph-example', 'color-glyph-example.c', dependencies: plutogfx_dep)

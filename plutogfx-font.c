@@ -38,6 +38,8 @@ static plutogfx_font_face_t* create_font_face(hb_face_t* hb)
     plutogfx_font_face_t* face = malloc(sizeof(plutogfx_font_face_t));
     plutogfx_init_reference(face);
     face->hb = hb;
+    face->has_color = hb_ot_color_has_layers(hb) || hb_ot_color_has_paint(hb)
+        || hb_ot_color_has_png(hb) || hb_ot_color_has_svg(hb);
     return face;
 }
 
@@ -66,8 +68,7 @@ plutogfx_font_face_t* plutogfx_font_face_create_from_file(const char* filename, 
 
 bool plutogfx_font_face_has_color(const plutogfx_font_face_t* face)
 {
-    return hb_ot_color_has_layers(face->hb) || hb_ot_color_has_paint(face->hb)
-        || hb_ot_color_has_png(face->hb) || hb_ot_color_has_svg(face->hb);
+    return face->has_color;
 }
 
 plutogfx_font_face_t* plutogfx_font_face_reference(plutogfx_font_face_t* face)

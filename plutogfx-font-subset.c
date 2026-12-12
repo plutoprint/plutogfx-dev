@@ -8,10 +8,9 @@
 
 static const plutogfx_text_range_t empty_text_range = {0, 0};
 
-plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font, int object)
+plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font)
 {
     plutogfx_font_subset_t* subset = malloc(sizeof(plutogfx_font_subset_t));
-    subset->object = object;
     subset->face = plutogfx_font_face_reference(font->face);
     subset->font = hb_font_create(font->face->hb);
     subset->glyphs = hb_map_create();
@@ -22,7 +21,6 @@ plutogfx_font_subset_t* plutogfx_font_subset_create(const plutogfx_font_t* font,
 
     unsigned int num_coords = 0;
     const float* coords = hb_font_get_var_coords_design(font->hb, &num_coords);
-
     if(num_coords == 0) {
         subset->coords = NULL;
         subset->num_coords = 0;
@@ -49,6 +47,34 @@ void plutogfx_font_subset_destroy(plutogfx_font_subset_t* subset)
     plutogfx_array_destroy(&subset->text);
     free(subset->coords);
     free(subset);
+}
+
+bool plutogfx_font_subset_has_color_glyph(const plutogfx_font_subset_t* subset, uint32_t face_glyph)
+{
+    if(!subset->face->has_color)
+        return false;
+    hb_blob_t* png = hb_ot_color_glyph_reference_png(subset->font, face_glyph);
+    const bool has_png = hb_blob_get_length(png) > 0;
+    hb_blob_destroy(png);
+    return has_png;
+}
+
+bool plutogfx_font_subset_get_glyph_extents(const plutogfx_font_subset_t* subset, uint32_t face_glyph, plutogfx_rect_t* extents)
+{
+    hb_glyph_extents_t glyph_extents;
+    if(!hb_font_get_glyph_extents(subset->font, face_glyph, &glyph_extents))
+        return false;
+    extents->x = glyph_extents.x_bearing;
+    extents->y = glyph_extents.y_bearing + glyph_extents.height;
+    extents->w = glyph_extents.width;
+    extents->h = -glyph_extents.height;
+    return true;
+}
+
+void plutogfx_font_subset_paint_color_glyph(const plutogfx_font_subset_t* subset, uint32_t face_glyph,
+    plutogfx_canvas_t* canvas, const plutogfx_paint_t* foreground)
+{
+    plutogfx_paint_color_glyph(subset->font, face_glyph, canvas, foreground);
 }
 
 bool plutogfx_font_subset_matches(const plutogfx_font_subset_t* subset, const plutogfx_font_t* font)
@@ -567,7 +593,8 @@ static void font_subset_generate_truetype(const plutogfx_font_subset_t* subset, 
         outline.current_x = outline.current_y = 0.f;
         plutogfx_array_clear(&outline.points);
         plutogfx_array_clear(&outline.end_points);
-        hb_font_draw_glyph(subset->font, glyph, funcs, &outline);
+        if(!plutogfx_font_subset_has_color_glyph(subset, glyph))
+            hb_font_draw_glyph(subset->font, glyph, funcs, &outline);
         tt_outline_close_contour(&outline);
 
         tt_glyph_info_t glyph_info;

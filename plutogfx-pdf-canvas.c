@@ -41,6 +41,14 @@ typedef struct {
     plutogfx_int_array_t fonts;
 } pdf_resources_t;
 
+typedef struct {
+    int object;
+    plutogfx_font_subset_t* subset;
+    plutogfx_int_array_t color_forms;
+} pdf_font_t;
+
+PLUTOGFX_ARRAY_TYPEDEF(pdf_font_t*, pdf_font_array_t);
+
 typedef struct pdf_target {
     struct pdf_target* parent;
     plutogfx_output_stream_t* stream;
@@ -59,7 +67,7 @@ typedef struct {
     pdf_gstate_entry_array_t gstate_entries;
     pdf_image_entry_array_t image_entries;
 
-    plutogfx_font_subset_array_t font_subsets;
+    pdf_font_array_t fonts;
 
     plutogfx_int_array_t xref_positions;
     plutogfx_int_array_t page_objects;
@@ -112,14 +120,20 @@ static void pdf_target_destroy(pdf_target_t* target)
     free(target);
 }
 
-static plutogfx_matrix_t pdf_canvas_pattern_matrix(const plutogfx_pdf_canvas_t* canvas,
-    const plutogfx_matrix_t* device_matrix)
+static pdf_font_t* pdf_font_create(const plutogfx_font_t* font, int object)
 {
-    if(canvas->target != canvas->page)
-        return *device_matrix;
-    plutogfx_matrix_t pattern_matrix;
-    plutogfx_matrix_multiply(&pattern_matrix, device_matrix, &canvas->page_matrix);
-    return pattern_matrix;
+    pdf_font_t* pdf_font = malloc(sizeof(pdf_font_t));
+    pdf_font->object = object;
+    pdf_font->subset = plutogfx_font_subset_create(font);
+    plutogfx_array_init(&pdf_font->color_forms);
+    return pdf_font;
+}
+
+static void pdf_font_destroy(pdf_font_t* pdf_font)
+{
+    plutogfx_font_subset_destroy(pdf_font->subset);
+    plutogfx_array_destroy(&pdf_font->color_forms);
+    free(pdf_font);
 }
 
 static void pdf_canvas_destroy(void* closure)
@@ -141,9 +155,9 @@ static void pdf_canvas_destroy(void* closure)
     for(int i = 0; i < canvas->image_entries.size; i++)
         plutogfx_image_destroy(canvas->image_entries.data[i].image);
     plutogfx_array_destroy(&canvas->image_entries);
-    for(int i = 0; i < canvas->font_subsets.size; i++)
-        plutogfx_font_subset_destroy(canvas->font_subsets.data[i]);
-    plutogfx_array_destroy(&canvas->font_subsets);
+    for(int i = 0; i < canvas->fonts.size; i++)
+        pdf_font_destroy(canvas->fonts.data[i]);
+    plutogfx_array_destroy(&canvas->fonts);
     plutogfx_array_destroy(&canvas->xref_positions);
     plutogfx_array_destroy(&canvas->page_objects);
     plutogfx_array_destroy(&canvas->page_fonts);
@@ -714,6 +728,16 @@ static bool gradient_has_alpha(const plutogfx_gradient_shader_t* gradient)
     return false;
 }
 
+static plutogfx_matrix_t pdf_canvas_pattern_matrix(const plutogfx_pdf_canvas_t* canvas,
+    const plutogfx_matrix_t* device_matrix)
+{
+    if(canvas->target != canvas->page)
+        return *device_matrix;
+    plutogfx_matrix_t pattern_matrix;
+    plutogfx_matrix_multiply(&pattern_matrix, device_matrix, &canvas->page_matrix);
+    return pattern_matrix;
+}
+
 static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
     const plutogfx_gradient_shader_t* gradient, float opacity, plutogfx_blend_mode_t blend_mode, bool stroke)
 {
@@ -996,30 +1020,30 @@ static void pdf_canvas_draw_path(void* closure, const plutogfx_canvas_state_t* s
     plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
 }
 
-static void pdf_canvas_add_font_resource(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_subset_t* subset)
+static void pdf_canvas_add_font_resource(plutogfx_pdf_canvas_t* canvas, const pdf_font_t* font)
 {
     plutogfx_int_array_t* fonts = &canvas->target->resources.fonts;
     for(int i = 0; i < fonts->size; i++) {
-        if(fonts->data[i] == subset->object) {
+        if(fonts->data[i] == font->object) {
             return;
         }
     }
 
-    plutogfx_array_push(fonts, subset->object);
+    plutogfx_array_push(fonts, font->object);
 }
 
-static plutogfx_font_subset_t* pdf_canvas_get_font_subset(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_t* font)
+static pdf_font_t* pdf_canvas_get_font(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_t* font)
 {
-    for(int i = 0; i < canvas->font_subsets.size; i++) {
-        plutogfx_font_subset_t* subset = canvas->font_subsets.data[i];
-        if(plutogfx_font_subset_matches(subset, font)) {
-            return subset;
+    for(int i = 0; i < canvas->fonts.size; i++) {
+        pdf_font_t* pdf_font = canvas->fonts.data[i];
+        if(plutogfx_font_subset_matches(pdf_font->subset, font)) {
+            return pdf_font;
         }
     }
 
-    plutogfx_font_subset_t* subset = plutogfx_font_subset_create(font, pdf_canvas_request_object(canvas));
-    plutogfx_array_push(&canvas->font_subsets, subset);
-    return subset;
+    pdf_font_t* pdf_font = pdf_font_create(font, pdf_canvas_request_object(canvas));
+    plutogfx_array_push(&canvas->fonts, pdf_font);
+    return pdf_font;
 }
 
 typedef struct {
@@ -1119,26 +1143,96 @@ static void pdf_canvas_write_glyph_run(plutogfx_pdf_canvas_t* canvas, const plut
     pdf_text_write_glyphs(stream, subset, glyphs + pending, glyph_run->num_glyphs - pending, size, slant, &pen);
 }
 
+static void pdf_canvas_add_form_resource(plutogfx_pdf_canvas_t* canvas, int form)
+{
+    plutogfx_int_array_t* forms = &canvas->target->resources.forms;
+    for(int i = 0; i < forms->size; i++) {
+        if(forms->data[i] == form) {
+            return;
+        }
+    }
+
+    plutogfx_array_push(forms, form);
+}
+
+static int pdf_canvas_write_form(plutogfx_pdf_canvas_t* canvas, const pdf_target_t* layer);
+
+static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, const plutogfx_font_subset_t* subset,
+    uint32_t face_glyph, const plutogfx_rect_t* extents)
+{
+    pdf_target_t* form = pdf_target_create(canvas->target, extents);
+    canvas->target = form;
+
+    plutogfx_canvas_save_state(&canvas->base);
+    plutogfx_canvas_set_state(&canvas->base, &PLUTOGFX_IDENTITY_MATRIX, extents);
+    plutogfx_font_subset_paint_color_glyph(subset, face_glyph, &canvas->base, NULL);
+    plutogfx_canvas_restore_state(&canvas->base);
+
+    canvas->target = form->parent;
+    const int object = pdf_canvas_write_form(canvas, form);
+    pdf_target_destroy(form);
+    return object;
+}
+
+static int pdf_canvas_get_color_glyph_form(plutogfx_pdf_canvas_t* canvas, pdf_font_t* font, uint32_t face_glyph)
+{
+    const uint32_t subset_glyph = plutogfx_font_subset_map_glyph(font->subset, face_glyph);
+    if(subset_glyph >= font->color_forms.size)
+        plutogfx_array_resize(&font->color_forms, subset_glyph + 1, -1);
+    int* form = &font->color_forms.data[subset_glyph];
+    if(*form == -1) {
+        plutogfx_rect_t extents;
+        if(plutogfx_font_subset_has_color_glyph(font->subset, face_glyph)
+            && plutogfx_font_subset_get_glyph_extents(font->subset, face_glyph, &extents)) {
+            *form = pdf_canvas_write_color_glyph_form(canvas, font->subset, face_glyph, &extents);
+        } else {
+            *form = 0;
+        }
+    }
+
+    return *form;
+}
+
+static void pdf_canvas_draw_color_glyphs(plutogfx_pdf_canvas_t* canvas, pdf_font_t* font, const plutogfx_glyph_run_t* glyph_run)
+{
+    const float scale = plutogfx_font_get_size(glyph_run->font) / font->subset->units_per_em;
+    const float slant = plutogfx_font_get_slant(glyph_run->font);
+    for(int i = 0; i < glyph_run->num_glyphs; i++) {
+        const plutogfx_glyph_t* glyph = &glyph_run->glyphs[i];
+        const int form = pdf_canvas_get_color_glyph_form(canvas, font, glyph->index);
+        if(form == 0)
+            continue;
+        pdf_canvas_add_form_resource(canvas, form);
+        plutogfx_output_stream_printf(canvas->target->stream, "q\n%g 0 %g %g %g %g cm\n/X%d Do\nQ\n",
+                                      scale, slant * scale, -scale, glyph->x, glyph->y, form);
+    }
+}
+
 static void pdf_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_glyph_run_t* glyph_run,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
     plutogfx_pdf_canvas_t* canvas = closure;
-    if(canvas->target == NULL || glyph_run->num_glyphs == 0)
+    if(canvas->target == NULL || glyph_run->num_glyphs == 0) {
         return;
-    plutogfx_font_subset_t* subset = pdf_canvas_get_font_subset(canvas, glyph_run->font);
-    plutogfx_font_subset_add_glyph_run(subset, glyph_run);
-    pdf_canvas_add_font_resource(canvas, subset);
-    plutogfx_output_stream_t* stream = canvas->target->stream;
+    }
 
+    pdf_font_t* font = pdf_canvas_get_font(canvas, glyph_run->font);
+    plutogfx_font_subset_add_glyph_run(font->subset, glyph_run);
+    pdf_canvas_add_font_resource(canvas, font);
+
+    plutogfx_output_stream_t* stream = canvas->target->stream;
     plutogfx_output_stream_printf(stream, "q\n");
     pdf_canvas_set_paint(canvas, state, paint, stroke_data);
 
     write_pdf_matrix(stream, &state->matrix);
-    plutogfx_output_stream_printf(stream, "BT\n/F%d %g Tf\n", subset->object, plutogfx_font_get_size(glyph_run->font));
+    plutogfx_output_stream_printf(stream, "BT\n/F%d %g Tf\n", font->object, plutogfx_font_get_size(glyph_run->font));
     if(stroke_data)
         plutogfx_output_stream_printf(stream, "1 Tr\n");
-    pdf_canvas_write_glyph_run(canvas, subset, glyph_run);
-    plutogfx_output_stream_printf(stream, "ET\nQ\n");
+    pdf_canvas_write_glyph_run(canvas, font->subset, glyph_run);
+    plutogfx_output_stream_printf(stream, "ET\n");
+    if(stroke_data == NULL && plutogfx_font_face_has_color(font->subset->face))
+        pdf_canvas_draw_color_glyphs(canvas, font, glyph_run);
+    plutogfx_output_stream_printf(stream, "Q\n");
 }
 
 static int pdf_canvas_add_image_resource(plutogfx_pdf_canvas_t* canvas, plutogfx_image_t* image)
@@ -1574,12 +1668,14 @@ static void pdf_make_subset_tag(const plutogfx_byte_array_t* truetype, char tag[
     tag[PDF_SUBSET_TAG_LENGTH] = '\0';
 }
 
-static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_subset_t* subset)
+static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, const pdf_font_t* font)
 {
-    plutogfx_font_subset_info_t info;
+    plutogfx_font_subset_t* subset = font->subset;
 
     plutogfx_byte_array_t truetype;
     plutogfx_int_array_t advances;
+    plutogfx_font_subset_info_t info;
+
     plutogfx_array_init(&truetype);
     plutogfx_array_init(&advances);
     plutogfx_font_subset_to_truetype(subset, &truetype, &advances, &info);
@@ -1633,7 +1729,7 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
     plutogfx_font_subset_add_glyph_text_from_cmap(subset);
     const int to_unicode = pdf_canvas_write_to_unicode(canvas, subset);
 
-    pdf_canvas_begin_object(canvas, subset->object);
+    pdf_canvas_begin_object(canvas, font->object);
     plutogfx_output_stream_printf(canvas->output,
                                   "<<\n"
                                   "/Type /Font\n"
@@ -1650,21 +1746,21 @@ static void pdf_canvas_write_font(plutogfx_pdf_canvas_t* canvas, plutogfx_font_s
 
 static void pdf_canvas_write_fonts(plutogfx_pdf_canvas_t* canvas)
 {
-    for(int i = 0; i < canvas->font_subsets.size; i++) {
-        pdf_canvas_write_font(canvas, canvas->font_subsets.data[i]);
+    for(int i = 0; i < canvas->fonts.size; i++) {
+        pdf_canvas_write_font(canvas, canvas->fonts.data[i]);
     }
 }
 
 static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, plutogfx_pdf_version_t version)
 {
     plutogfx_pdf_canvas_t* canvas = malloc(sizeof(plutogfx_pdf_canvas_t));
-    plutogfx_canvas_init(&canvas->base, PLUTOGFX_CANVAS_TYPE_PDF, &PLUTOGFX_EMPTY_RECT, &pdf_canvas_backend);
+    plutogfx_canvas_init(&canvas->base, PLUTOGFX_CANVAS_TYPE_PDF, &pdf_canvas_backend);
     plutogfx_array_init(&canvas->named_dests);
     plutogfx_array_init(&canvas->gstate_entries);
     plutogfx_array_init(&canvas->image_entries);
     plutogfx_array_init(&canvas->xref_positions);
 
-    plutogfx_array_init(&canvas->font_subsets);
+    plutogfx_array_init(&canvas->fonts);
 
     plutogfx_array_init(&canvas->page_objects);
     plutogfx_array_init(&canvas->page_fonts);
@@ -1769,8 +1865,7 @@ void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, floa
     plutogfx_rect_init_size(&extents, ceilf(width / scale), ceilf(height / scale));
 
     assert(canvas->states.size == 1);
-    canvas->states.data[0].extents = extents;
-    canvas->states.data[0].matrix = PLUTOGFX_IDENTITY_MATRIX;
+    plutogfx_canvas_set_state(canvas, &PLUTOGFX_IDENTITY_MATRIX, &extents);
 
     assert(pdf_canvas->target == NULL);
     pdf_canvas->page = pdf_target_create(NULL, &extents);
