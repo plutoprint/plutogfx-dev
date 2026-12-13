@@ -27,7 +27,7 @@ static hb_blob_t* inflate_gzip(hb_blob_t* blob)
     const uint8_t* data = (const uint8_t*)(hb_blob_get_data(blob, &length));
     if(length < 18)
         return NULL;
-    const uint32_t size = data[length - 4] | data[length - 3] << 8
+    uint32_t size = data[length - 4] | data[length - 3] << 8
         | (uint32_t)(data[length - 2]) << 16 | (uint32_t)(data[length - 1]) << 24;
     if(size == 0 || size > GZIP_MAX_INFLATED_LENGTH)
         return NULL;
@@ -44,8 +44,9 @@ static hb_blob_t* inflate_gzip(hb_blob_t* blob)
     stream.avail_in = length;
     stream.next_out = buffer;
     stream.avail_out = size;
-    const int status = inflate(&stream, Z_FINISH);
-    const uLong inflated_length = stream.total_out;
+
+    int status = inflate(&stream, Z_FINISH);
+    uLong inflated_length = stream.total_out;
 
     inflateEnd(&stream);
     if(status != Z_STREAM_END) {
@@ -95,7 +96,7 @@ static plutogfx_otsvg_document_t* load_svg_document(const plutogfx_unscaled_font
     char id[16];
     snprintf(id, sizeof(id), "glyph%u", glyph);
 
-    const float upem = unscaled->units_per_em;
+    float upem = unscaled->units_per_em;
 
     unsigned int length = 0;
     const char* data = hb_blob_get_data(blob, &length);
@@ -122,8 +123,8 @@ static bool resolve_palette_color(void* closure, const char* name, int length, p
         index = index * 10 + (name[i] - '0');
     }
 
-    hb_color_t value = 0;
     unsigned int count = 1;
+    hb_color_t value = 0;
     hb_ot_color_palette_get_colors(color_glyph->unscaled->face->hb, 0, index, &count, &value);
     if(count == 0) {
         return false;
@@ -137,7 +138,7 @@ static void push_transform(hb_paint_funcs_t* funcs, void* paint_data,
     float xx, float yx, float xy, float yy, float dx, float dy, void* user_data)
 {
     plutogfx_color_glyph_t* color_glyph = paint_data;
-    const plutogfx_matrix_t matrix = PLUTOGFX_MAKE_MATRIX(xx, yx, xy, yy, dx, dy);
+    plutogfx_matrix_t matrix = PLUTOGFX_MAKE_MATRIX(xx, yx, xy, yy, dx, dy);
     plutogfx_canvas_save(color_glyph->canvas);
     plutogfx_canvas_transform(color_glyph->canvas, &matrix);
 }
@@ -162,8 +163,8 @@ static hb_bool_t paint_image(hb_paint_funcs_t* funcs, void* paint_data, hb_blob_
         return false;
     }
 
-    const float image_width = plutogfx_image_get_width(image);
-    const float image_height = plutogfx_image_get_height(image);
+    float image_width = plutogfx_image_get_width(image);
+    float image_height = plutogfx_image_get_height(image);
     if(image_width <= 0 || image_height <= 0) {
         plutogfx_image_destroy(image);
         return false;
@@ -174,7 +175,7 @@ static hb_bool_t paint_image(hb_paint_funcs_t* funcs, void* paint_data, hb_blob_
     plutogfx_canvas_translate(color_glyph->canvas, extents->x_bearing, extents->y_bearing);
     plutogfx_canvas_scale(color_glyph->canvas, extents->width / image_width, extents->height / image_height);
 
-    const plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(0, 0, image_width, image_height);
+    plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(0, 0, image_width, image_height);
     plutogfx_canvas_draw_image(color_glyph->canvas, image, &rect, &rect, 1.f, PLUTOGFX_BLEND_MODE_NORMAL);
     plutogfx_canvas_restore(color_glyph->canvas);
     plutogfx_image_destroy(image);
@@ -241,7 +242,7 @@ static void push_clip_rectangle(hb_paint_funcs_t* funcs, void* paint_data,
     float xmin, float ymin, float xmax, float ymax, void* user_data)
 {
     plutogfx_color_glyph_t* color_glyph = paint_data;
-    const plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(xmin, ymin, xmax - xmin, ymax - ymin);
+    plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(xmin, ymin, xmax - xmin, ymax - ymin);
     plutogfx_canvas_save(color_glyph->canvas);
     plutogfx_canvas_clip_rect(color_glyph->canvas, &rect);
 }
@@ -413,7 +414,7 @@ void plutogfx_color_glyph_get_extents(const plutogfx_color_glyph_t* color_glyph,
 void plutogfx_color_glyph_paint(plutogfx_color_glyph_t* color_glyph, plutogfx_canvas_t* canvas)
 {
     if(color_glyph->svg) {
-        const plutogfx_matrix_t matrix = PLUTOGFX_MAKE_SCALE(1, -1);
+        plutogfx_matrix_t matrix = PLUTOGFX_MAKE_SCALE(1, -1);
         plutogfx_color_t current_color = PLUTOGFX_MAKE_COLOR(0, 0, 0, 1);
         plutogfx_otsvg_document_render(color_glyph->svg, canvas, &matrix, &current_color, resolve_palette_color, color_glyph);
         return;
