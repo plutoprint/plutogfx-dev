@@ -492,11 +492,24 @@ typedef enum {
     PLUTOGFX_FILL_RULE_EVEN_ODD
 } plutogfx_fill_rule_t;
 
+typedef enum {
+    PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER,
+    PLUTOGFX_COMPOSITE_OPERATOR_CLEAR,
+    PLUTOGFX_COMPOSITE_OPERATOR_SRC,
+    PLUTOGFX_COMPOSITE_OPERATOR_DEST,
+    PLUTOGFX_COMPOSITE_OPERATOR_DEST_OVER,
+    PLUTOGFX_COMPOSITE_OPERATOR_SRC_IN,
+    PLUTOGFX_COMPOSITE_OPERATOR_DEST_IN,
+    PLUTOGFX_COMPOSITE_OPERATOR_SRC_OUT,
+    PLUTOGFX_COMPOSITE_OPERATOR_DEST_OUT
+} plutogfx_composite_operator_t;
+
 typedef struct {
     float opacity;
     plutogfx_blend_mode_t blend_mode;
     plutogfx_picture_t* mask;
     plutogfx_mask_type_t mask_type;
+    plutogfx_composite_operator_t op;
 } plutogfx_composite_t;
 
 typedef enum {

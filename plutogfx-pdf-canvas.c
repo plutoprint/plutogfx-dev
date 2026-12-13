@@ -50,11 +50,20 @@ typedef struct {
 
 PLUTOGFX_ARRAY_TYPEDEF(pdf_font_t*, pdf_font_array_t);
 
+typedef struct {
+    uint32_t start;
+    uint32_t end;
+    bool save;
+} pdf_clip_range_t;
+
+PLUTOGFX_ARRAY_TYPEDEF(pdf_clip_range_t, pdf_clip_range_array_t);
+
 typedef struct pdf_target {
     struct pdf_target* parent;
     plutogfx_output_stream_t* stream;
-    pdf_resources_t resources;
     plutogfx_rect_t extents;
+    pdf_resources_t resources;
+    pdf_clip_range_array_t clip_ranges;
 } pdf_target_t;
 
 typedef struct {
@@ -101,12 +110,13 @@ static pdf_target_t* pdf_target_create(pdf_target_t* parent, const plutogfx_rect
     pdf_target_t* target = malloc(sizeof(pdf_target_t));
     target->parent = parent;
     target->stream = plutogfx_memory_stream_create();
+    target->extents = *extents;
     plutogfx_array_init(&target->resources.gstates);
     plutogfx_array_init(&target->resources.patterns);
     plutogfx_array_init(&target->resources.images);
     plutogfx_array_init(&target->resources.forms);
     plutogfx_array_init(&target->resources.fonts);
-    target->extents = *extents;
+    plutogfx_array_init(&target->clip_ranges);
     return target;
 }
 
@@ -118,6 +128,7 @@ static void pdf_target_destroy(pdf_target_t* target)
     plutogfx_array_destroy(&target->resources.images);
     plutogfx_array_destroy(&target->resources.forms);
     plutogfx_array_destroy(&target->resources.fonts);
+    plutogfx_array_destroy(&target->clip_ranges);
     free(target);
 }
 
@@ -237,12 +248,25 @@ static void write_pdf_transformed_path(plutogfx_output_stream_t* stream, const p
     }
 }
 
+static void pdf_target_begin_clip_range(pdf_target_t* target, bool save)
+{
+    const pdf_clip_range_t range = {target->stream->position, target->stream->position, save};
+    plutogfx_array_push(&target->clip_ranges, range);
+}
+
+static void pdf_target_end_clip_range(pdf_target_t* target)
+{
+    plutogfx_array_back(&target->clip_ranges).end = target->stream->position;
+}
+
 static void pdf_canvas_save(void* closure)
 {
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->target == NULL)
         return;
+    pdf_target_begin_clip_range(canvas->target, true);
     plutogfx_output_stream_printf(canvas->target->stream, "q\n");
+    pdf_target_end_clip_range(canvas->target);
 }
 
 static void pdf_canvas_restore(void* closure)
@@ -250,6 +274,13 @@ static void pdf_canvas_restore(void* closure)
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->target == NULL)
         return;
+    pdf_clip_range_array_t* clip_ranges = &canvas->target->clip_ranges;
+    while(clip_ranges->size > 0) {
+        if(clip_ranges->data[--clip_ranges->size].save) {
+            break;
+        }
+    }
+
     plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
 }
 
@@ -273,18 +304,21 @@ static void pdf_canvas_clip_rect(void* closure, const plutogfx_canvas_state_t* s
                                 && points[2].x == points[3].x && points[3].y == points[0].y;
 
     plutogfx_output_stream_t* stream = canvas->target->stream;
+
+    pdf_target_begin_clip_range(canvas->target, false);
     if(horizontal_first || vertical_first) {
         const float x = plutogfx_minf(points[0].x, points[2].x);
         const float y = plutogfx_minf(points[0].y, points[2].y);
         const float w = fabsf(points[2].x - points[0].x);
         const float h = fabsf(points[2].y - points[0].y);
         plutogfx_output_stream_printf(stream, "%g %g %g %g re W n\n", x, y, w, h);
-        return;
+    } else {
+        plutogfx_output_stream_printf(stream, "%g %g m %g %g l %g %g l %g %g l h W n\n",
+                                      points[0].x, points[0].y, points[1].x, points[1].y,
+                                      points[2].x, points[2].y, points[3].x, points[3].y);
     }
 
-    plutogfx_output_stream_printf(stream, "%g %g m %g %g l %g %g l %g %g l h W n\n",
-                                  points[0].x, points[0].y, points[1].x, points[1].y,
-                                  points[2].x, points[2].y, points[3].x, points[3].y);
+    pdf_target_end_clip_range(canvas->target);
 }
 
 static void pdf_canvas_clip_path(void* closure, const plutogfx_canvas_state_t* state,
@@ -293,8 +327,10 @@ static void pdf_canvas_clip_path(void* closure, const plutogfx_canvas_state_t* s
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->target == NULL)
         return;
+    pdf_target_begin_clip_range(canvas->target, false);
     write_pdf_transformed_path(canvas->target->stream, path,
         clip_rule, &state->matrix, PLUTOGFX_PDF_PATH_TYPE_CLIP);
+    pdf_target_end_clip_range(canvas->target);
 }
 
 static int pdf_canvas_request_object(plutogfx_pdf_canvas_t* canvas)
@@ -1467,6 +1503,85 @@ static void pdf_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* 
     canvas->target = pdf_target_create(canvas->target, &state->extents);
 }
 
+static int pdf_canvas_take_content(plutogfx_pdf_canvas_t* canvas, pdf_target_t* target, bool write_form)
+{
+    uint8_t* data;
+    plutogfx_memory_stream_get_content(target->stream, &data);
+
+    plutogfx_output_stream_t* clip_stream = plutogfx_memory_stream_create();
+    int saves = 0;
+    for(int i = 0; i < target->clip_ranges.size; i++) {
+        pdf_clip_range_t* range = &target->clip_ranges.data[i];
+        const uint32_t start = clip_stream->position;
+        plutogfx_output_stream_write(clip_stream, data + range->start, range->end - range->start);
+        range->start = start;
+        range->end = clip_stream->position;
+        if(range->save) {
+            saves++;
+        }
+    }
+
+    int form = 0;
+    if(write_form) {
+        for(int i = 0; i < saves; i++)
+            plutogfx_output_stream_printf(target->stream, "Q\n");
+        form = pdf_canvas_write_form(canvas, target);
+    }
+
+    plutogfx_memory_stream_reset(target->stream);
+    plutogfx_array_clear(&target->resources.gstates);
+    plutogfx_array_clear(&target->resources.patterns);
+    plutogfx_array_clear(&target->resources.images);
+    plutogfx_array_clear(&target->resources.forms);
+    plutogfx_array_clear(&target->resources.fonts);
+
+    const int length = plutogfx_memory_stream_get_content(clip_stream, &data);
+    plutogfx_output_stream_write(target->stream, data, length);
+    plutogfx_output_stream_destroy(clip_stream);
+    return form;
+}
+
+static int pdf_canvas_add_mask_gstate(plutogfx_pdf_canvas_t* canvas, int form, float opacity, bool invert)
+{
+    pdf_target_t* target = canvas->target;
+    pdf_target_t* group = pdf_target_create(target, &target->extents);
+    canvas->target = group;
+
+    plutogfx_array_push(&group->resources.forms, form);
+    plutogfx_output_stream_printf(group->stream, "q\n");
+    const int opacity_gstate = pdf_canvas_add_gstate_object(canvas, opacity, PLUTOGFX_BLEND_MODE_NORMAL, false);
+    if(opacity_gstate) {
+        plutogfx_output_stream_printf(group->stream, "/G%d gs\n", opacity_gstate);
+    }
+
+    plutogfx_output_stream_printf(group->stream, "/X%d Do\nQ\n", form);
+    canvas->target = target;
+
+    const int mask = pdf_canvas_write_form(canvas, group);
+    pdf_target_destroy(group);
+
+    const int gstate = pdf_canvas_begin_object(canvas, -1);
+    plutogfx_output_stream_printf(canvas->output, "<<\n/SMask << /Type /Mask /S /Alpha /G %d 0 R", mask);
+    if(invert)
+        plutogfx_output_stream_printf(canvas->output, " /TR << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>");
+    plutogfx_output_stream_printf(canvas->output, " >>\n>>\n");
+    pdf_canvas_end_object(canvas);
+
+    plutogfx_array_push(&target->resources.gstates, gstate);
+    return gstate;
+}
+
+static void pdf_canvas_draw_form(plutogfx_pdf_canvas_t* canvas, int form, int mask_gstate, int gstate)
+{
+    plutogfx_array_push(&canvas->target->resources.forms, form);
+    plutogfx_output_stream_printf(canvas->target->stream, "q\n");
+    if(mask_gstate)
+        plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", mask_gstate);
+    if(gstate)
+        plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
+    plutogfx_output_stream_printf(canvas->target->stream, "/X%d Do\nQ\n", form);
+}
+
 static void pdf_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* state,
     const plutogfx_composite_t* composite)
 {
@@ -1476,17 +1591,53 @@ static void pdf_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* s
     pdf_target_t* layer = canvas->target;
     canvas->target = layer->parent;
 
-    const int form = pdf_canvas_write_form(canvas, layer);
-    plutogfx_array_push(&canvas->target->resources.forms, form);
-
-    plutogfx_output_stream_printf(canvas->target->stream, "q\n");
-    const int gstate = pdf_canvas_add_gstate_object(canvas, composite->opacity, composite->blend_mode, false);
-    if(gstate) {
-        plutogfx_output_stream_printf(canvas->target->stream, "/G%d gs\n", gstate);
+    plutogfx_composite_operator_t op = composite->op;
+    if(op == PLUTOGFX_COMPOSITE_OPERATOR_DEST) {
+        pdf_target_destroy(layer);
+        return;
     }
 
-    plutogfx_output_stream_printf(canvas->target->stream, "/X%d Do\nQ\n", form);
+    if(canvas->target == canvas->page)
+        op = PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER;
+    if(op == PLUTOGFX_COMPOSITE_OPERATOR_CLEAR) {
+        pdf_canvas_take_content(canvas, canvas->target, false);
+        pdf_target_destroy(layer);
+        return;
+    }
+
+    const int source = pdf_canvas_write_form(canvas, layer);
     pdf_target_destroy(layer);
+
+    int destination = 0;
+    if(op != PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER) {
+        destination = pdf_canvas_take_content(canvas, canvas->target, op != PLUTOGFX_COMPOSITE_OPERATOR_SRC);
+    }
+
+    const int gstate = pdf_canvas_add_gstate_object(canvas, composite->opacity, composite->blend_mode, false);
+    switch(op) {
+    case PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER:
+    case PLUTOGFX_COMPOSITE_OPERATOR_SRC:
+        pdf_canvas_draw_form(canvas, source, 0, gstate);
+        break;
+    case PLUTOGFX_COMPOSITE_OPERATOR_DEST_OVER:
+        pdf_canvas_draw_form(canvas, source, 0, gstate);
+        pdf_canvas_draw_form(canvas, destination, 0, 0);
+        break;
+    case PLUTOGFX_COMPOSITE_OPERATOR_SRC_IN:
+        pdf_canvas_draw_form(canvas, source, pdf_canvas_add_mask_gstate(canvas, destination, 1.f, false), gstate);
+        break;
+    case PLUTOGFX_COMPOSITE_OPERATOR_SRC_OUT:
+        pdf_canvas_draw_form(canvas, source, pdf_canvas_add_mask_gstate(canvas, destination, 1.f, true), gstate);
+        break;
+    case PLUTOGFX_COMPOSITE_OPERATOR_DEST_IN:
+        pdf_canvas_draw_form(canvas, destination, pdf_canvas_add_mask_gstate(canvas, source, composite->opacity, false), 0);
+        break;
+    case PLUTOGFX_COMPOSITE_OPERATOR_DEST_OUT:
+        pdf_canvas_draw_form(canvas, destination, pdf_canvas_add_mask_gstate(canvas, source, composite->opacity, true), 0);
+        break;
+    default:
+        break;
+    }
 }
 
 static const plutogfx_canvas_backend_t pdf_canvas_backend = {

@@ -316,6 +316,30 @@ static plutogfx_blend_mode_t resolve_blend_mode(hb_paint_composite_mode_t mode)
     }
 }
 
+static plutogfx_composite_operator_t resolve_composite_operator(hb_paint_composite_mode_t mode)
+{
+    switch(mode) {
+    case HB_PAINT_COMPOSITE_MODE_CLEAR:
+        return PLUTOGFX_COMPOSITE_OPERATOR_CLEAR;
+    case HB_PAINT_COMPOSITE_MODE_SRC:
+        return PLUTOGFX_COMPOSITE_OPERATOR_SRC;
+    case HB_PAINT_COMPOSITE_MODE_DEST:
+        return PLUTOGFX_COMPOSITE_OPERATOR_DEST;
+    case HB_PAINT_COMPOSITE_MODE_DEST_OVER:
+        return PLUTOGFX_COMPOSITE_OPERATOR_DEST_OVER;
+    case HB_PAINT_COMPOSITE_MODE_SRC_IN:
+        return PLUTOGFX_COMPOSITE_OPERATOR_SRC_IN;
+    case HB_PAINT_COMPOSITE_MODE_DEST_IN:
+        return PLUTOGFX_COMPOSITE_OPERATOR_DEST_IN;
+    case HB_PAINT_COMPOSITE_MODE_SRC_OUT:
+        return PLUTOGFX_COMPOSITE_OPERATOR_SRC_OUT;
+    case HB_PAINT_COMPOSITE_MODE_DEST_OUT:
+        return PLUTOGFX_COMPOSITE_OPERATOR_DEST_OUT;
+    default:
+        return PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER;
+    }
+}
+
 static void pop_group(hb_paint_funcs_t* funcs, void* paint_data, hb_paint_composite_mode_t mode, void* user_data)
 {
     plutogfx_color_glyph_t* color_glyph = paint_data;
@@ -324,6 +348,7 @@ static void pop_group(hb_paint_funcs_t* funcs, void* paint_data, hb_paint_compos
     composite.blend_mode = resolve_blend_mode(mode);
     composite.mask = NULL;
     composite.mask_type = PLUTOGFX_MASK_TYPE_ALPHA;
+    composite.op = resolve_composite_operator(mode);
     plutogfx_canvas_pop_layer(color_glyph->canvas, &composite);
 }
 
