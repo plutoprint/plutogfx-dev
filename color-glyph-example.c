@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-#define EMOJI_FONT "/home/sammycage/Projects/lunasvg_perf_issue-main/fonts/OpenMoji-color-colr0_svg.ttf"
+#define EMOJI_FONT "/home/sammycage/Projects/Noto-COLRv1.ttf"
 
 static const uint16_t text[] = u"\U0001F600\U0001F44D\U0001F3FD\U0001F1F3\U0001F1EC❤️\U0001F468‍\U0001F469‍\U0001F467";
 static const int text_length = sizeof(text) / sizeof(text[0]) - 1;

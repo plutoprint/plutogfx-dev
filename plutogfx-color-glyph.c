@@ -174,7 +174,7 @@ static hb_bool_t paint_image(hb_paint_funcs_t* funcs, void* paint_data, hb_blob_
     plutogfx_canvas_translate(color_glyph->canvas, extents->x_bearing, extents->y_bearing);
     plutogfx_canvas_scale(color_glyph->canvas, extents->width / image_width, extents->height / image_height);
 
-    const plutogfx_rect_t rect = {0, 0, image_width, image_height};
+    const plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(0, 0, image_width, image_height);
     plutogfx_canvas_draw_image(color_glyph->canvas, image, &rect, &rect, 1.f, PLUTOGFX_BLEND_MODE_NORMAL);
     plutogfx_canvas_restore(color_glyph->canvas);
     plutogfx_image_destroy(image);
@@ -237,6 +237,15 @@ static void push_clip_glyph(hb_paint_funcs_t* funcs, void* paint_data,
     plutogfx_canvas_clip_path(color_glyph->canvas, color_glyph->path, PLUTOGFX_FILL_RULE_NON_ZERO);
 }
 
+static void push_clip_rectangle(hb_paint_funcs_t* funcs, void* paint_data,
+    float xmin, float ymin, float xmax, float ymax, void* user_data)
+{
+    plutogfx_color_glyph_t* color_glyph = paint_data;
+    const plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(xmin, ymin, xmax - xmin, ymax - ymin);
+    plutogfx_canvas_save(color_glyph->canvas);
+    plutogfx_canvas_clip_rect(color_glyph->canvas, &rect);
+}
+
 static void pop_clip(hb_paint_funcs_t* funcs, void* paint_data, void* user_data)
 {
     plutogfx_color_glyph_t* color_glyph = paint_data;
@@ -263,6 +272,61 @@ static void paint_color(hb_paint_funcs_t* funcs, void* paint_data,
     plutogfx_canvas_draw_rect(color_glyph->canvas, &rect, NULL, &paint);
 }
 
+static void push_group(hb_paint_funcs_t* funcs, void* paint_data, void* user_data)
+{
+    plutogfx_color_glyph_t* color_glyph = paint_data;
+    plutogfx_canvas_push_layer(color_glyph->canvas, NULL);
+}
+
+static plutogfx_blend_mode_t resolve_blend_mode(hb_paint_composite_mode_t mode)
+{
+    switch(mode) {
+    case HB_PAINT_COMPOSITE_MODE_MULTIPLY:
+        return PLUTOGFX_BLEND_MODE_MULTIPLY;
+    case HB_PAINT_COMPOSITE_MODE_SCREEN:
+        return PLUTOGFX_BLEND_MODE_SCREEN;
+    case HB_PAINT_COMPOSITE_MODE_OVERLAY:
+        return PLUTOGFX_BLEND_MODE_OVERLAY;
+    case HB_PAINT_COMPOSITE_MODE_DARKEN:
+        return PLUTOGFX_BLEND_MODE_DARKEN;
+    case HB_PAINT_COMPOSITE_MODE_LIGHTEN:
+        return PLUTOGFX_BLEND_MODE_LIGHTEN;
+    case HB_PAINT_COMPOSITE_MODE_COLOR_DODGE:
+        return PLUTOGFX_BLEND_MODE_COLOR_DODGE;
+    case HB_PAINT_COMPOSITE_MODE_COLOR_BURN:
+        return PLUTOGFX_BLEND_MODE_COLOR_BURN;
+    case HB_PAINT_COMPOSITE_MODE_HARD_LIGHT:
+        return PLUTOGFX_BLEND_MODE_HARD_LIGHT;
+    case HB_PAINT_COMPOSITE_MODE_SOFT_LIGHT:
+        return PLUTOGFX_BLEND_MODE_SOFT_LIGHT;
+    case HB_PAINT_COMPOSITE_MODE_DIFFERENCE:
+        return PLUTOGFX_BLEND_MODE_DIFFERENCE;
+    case HB_PAINT_COMPOSITE_MODE_EXCLUSION:
+        return PLUTOGFX_BLEND_MODE_EXCLUSION;
+    case HB_PAINT_COMPOSITE_MODE_HSL_HUE:
+        return PLUTOGFX_BLEND_MODE_HUE;
+    case HB_PAINT_COMPOSITE_MODE_HSL_SATURATION:
+        return PLUTOGFX_BLEND_MODE_SATURATION;
+    case HB_PAINT_COMPOSITE_MODE_HSL_COLOR:
+        return PLUTOGFX_BLEND_MODE_COLOR;
+    case HB_PAINT_COMPOSITE_MODE_HSL_LUMINOSITY:
+        return PLUTOGFX_BLEND_MODE_LUMINOSITY;
+    default:
+        return PLUTOGFX_BLEND_MODE_NORMAL;
+    }
+}
+
+static void pop_group(hb_paint_funcs_t* funcs, void* paint_data, hb_paint_composite_mode_t mode, void* user_data)
+{
+    plutogfx_color_glyph_t* color_glyph = paint_data;
+    plutogfx_composite_t composite;
+    composite.opacity = 1.f;
+    composite.blend_mode = resolve_blend_mode(mode);
+    composite.mask = NULL;
+    composite.mask_type = PLUTOGFX_MASK_TYPE_ALPHA;
+    plutogfx_canvas_pop_layer(color_glyph->canvas, &composite);
+}
+
 static hb_paint_funcs_t* create_paint_funcs(void)
 {
     hb_paint_funcs_t* funcs = hb_paint_funcs_create();
@@ -270,8 +334,11 @@ static hb_paint_funcs_t* create_paint_funcs(void)
     hb_paint_funcs_set_pop_transform_func(funcs, pop_transform, NULL, NULL);
     hb_paint_funcs_set_image_func(funcs, paint_image, NULL, NULL);
     hb_paint_funcs_set_push_clip_glyph_func(funcs, push_clip_glyph, NULL, NULL);
+    hb_paint_funcs_set_push_clip_rectangle_func(funcs, push_clip_rectangle, NULL, NULL);
     hb_paint_funcs_set_pop_clip_func(funcs, pop_clip, NULL, NULL);
     hb_paint_funcs_set_color_func(funcs, paint_color, NULL, NULL);
+    hb_paint_funcs_set_push_group_func(funcs, push_group, NULL, NULL);
+    hb_paint_funcs_set_pop_group_func(funcs, pop_group, NULL, NULL);
     hb_paint_funcs_make_immutable(funcs);
     return funcs;
 }
