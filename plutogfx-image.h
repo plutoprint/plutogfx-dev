@@ -2,7 +2,7 @@
 #define PLUTOGFX_IMAGE_H
 
 #include "plutogfx.h"
-#include "plutogfx-ref-count.h"
+#include "plutogfx-atomic.h"
 
 typedef union pixman_image pixman_image_t;
 

@@ -1,5 +1,5 @@
 #include "plutogfx.h"
-#include "plutogfx-ref-count.h"
+#include "plutogfx-atomic.h"
 
 #include <stdlib.h>
 

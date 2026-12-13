@@ -1,5 +1,6 @@
 #include "plutogfx-font-subset.h"
 #include "plutogfx-font.h"
+#include "plutogfx-atomic.h"
 
 #include <hb-ot.h>
 
@@ -242,6 +243,8 @@ static hb_draw_funcs_t* tt_draw_funcs_create(void)
     hb_draw_funcs_make_immutable(funcs);
     return funcs;
 }
+
+PLUTOGFX_DEFINE_STATIC_GETTER(hb_draw_funcs_t, tt_get_draw_funcs, tt_draw_funcs_create, hb_draw_funcs_destroy)
 
 static void put_u8(plutogfx_byte_array_t* data, uint32_t value)
 {
@@ -525,7 +528,7 @@ static void tt_generate_font(const plutogfx_unscaled_font_t* unscaled, const uin
     plutogfx_int_array_t offsets;
     plutogfx_array_init(&offsets);
 
-    hb_draw_funcs_t* funcs = tt_draw_funcs_create();
+    hb_draw_funcs_t* funcs = tt_get_draw_funcs();
     for(int i = 0; i < num_glyphs; i++) {
         const uint32_t glyph = face_glyphs[i];
         outline.contour_start = 0;
@@ -582,7 +585,6 @@ static void tt_generate_font(const plutogfx_unscaled_font_t* unscaled, const uin
         }
     }
 
-    hb_draw_funcs_destroy(funcs);
     plutogfx_array_destroy(&offsets);
     plutogfx_array_destroy(&outline.points);
     plutogfx_array_destroy(&outline.end_points);

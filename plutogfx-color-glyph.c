@@ -1,5 +1,6 @@
 #include "plutogfx-color-glyph.h"
 #include "plutogfx-otsvg.h"
+#include "plutogfx-atomic.h"
 
 #include <hb-ot.h>
 #include <zlib.h>
@@ -14,7 +15,6 @@ struct _plutogfx_color_glyph {
     const plutogfx_unscaled_font_t* unscaled;
     plutogfx_otsvg_document_t* svg;
     plutogfx_rect_t extents;
-    hb_paint_funcs_t* funcs;
     plutogfx_canvas_t* canvas;
 };
 
@@ -44,13 +44,15 @@ static hb_blob_t* inflate_gzip(hb_blob_t* blob)
     stream.next_out = buffer;
     stream.avail_out = size;
     const int status = inflate(&stream, Z_FINISH);
+    const uLong inflated_length = stream.total_out;
+
     inflateEnd(&stream);
     if(status != Z_STREAM_END) {
         free(buffer);
         return NULL;
     }
 
-    return hb_blob_create((const char*)(buffer), size, HB_MEMORY_MODE_READONLY, buffer, free);
+    return hb_blob_create((const char*)(buffer), inflated_length, HB_MEMORY_MODE_READONLY, buffer, free);
 }
 
 static hb_blob_t* load_svg_blob(hb_face_t* face, uint32_t glyph)
@@ -184,6 +186,8 @@ static hb_paint_funcs_t* create_paint_funcs(void)
     return funcs;
 }
 
+PLUTOGFX_DEFINE_STATIC_GETTER(hb_paint_funcs_t, get_paint_funcs, create_paint_funcs, hb_paint_funcs_destroy)
+
 plutogfx_color_glyph_t* plutogfx_color_glyph_create(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
 {
     if(!plutogfx_unscaled_font_has_color_glyph(unscaled, glyph)) {
@@ -214,7 +218,6 @@ plutogfx_color_glyph_t* plutogfx_color_glyph_create(const plutogfx_unscaled_font
     color_glyph->unscaled = unscaled;
     color_glyph->svg = svg;
     color_glyph->extents = extents;
-    color_glyph->funcs = NULL;
     color_glyph->canvas = NULL;
     return color_glyph;
 }
@@ -233,12 +236,8 @@ void plutogfx_color_glyph_paint(plutogfx_color_glyph_t* color_glyph, plutogfx_ca
         return;
     }
 
-    if(color_glyph->funcs == NULL) {
-        color_glyph->funcs = create_paint_funcs();
-    }
-
     color_glyph->canvas = canvas;
-    hb_font_paint_glyph(color_glyph->unscaled->hb, color_glyph->glyph, color_glyph->funcs, color_glyph, 0, HB_COLOR(0, 0, 0, 255));
+    hb_font_paint_glyph(color_glyph->unscaled->hb, color_glyph->glyph, get_paint_funcs(), color_glyph, 0, HB_COLOR(0, 0, 0, 255));
     color_glyph->canvas = NULL;
 }
 
@@ -247,6 +246,5 @@ void plutogfx_color_glyph_destroy(plutogfx_color_glyph_t* color_glyph)
     if(color_glyph == NULL)
         return;
     plutogfx_otsvg_document_destroy(color_glyph->svg);
-    hb_paint_funcs_destroy(color_glyph->funcs);
     free(color_glyph);
 }

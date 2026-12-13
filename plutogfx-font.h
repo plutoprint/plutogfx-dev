@@ -2,7 +2,7 @@
 #define PLUTOGFX_FONT_H
 
 #include "plutogfx.h"
-#include "plutogfx-ref-count.h"
+#include "plutogfx-atomic.h"
 
 typedef struct hb_face_t hb_face_t;
 

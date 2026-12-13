@@ -3,7 +3,7 @@
 
 #include "plutogfx.h"
 #include "plutogfx-array.h"
-#include "plutogfx-ref-count.h"
+#include "plutogfx-atomic.h"
 
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_path_element_t, plutogfx_path_element_array_t);
 

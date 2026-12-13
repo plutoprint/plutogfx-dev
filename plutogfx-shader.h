@@ -2,7 +2,7 @@
 #define PLUTOGFX_SHADER_H
 
 #include "plutogfx.h"
-#include "plutogfx-ref-count.h"
+#include "plutogfx-atomic.h"
 
 struct _plutogfx_shader {
     plutogfx_ref_count_t ref_count;
