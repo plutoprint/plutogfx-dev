@@ -1,7 +1,6 @@
 #include "plutogfx-path.h"
 #include "plutogfx-parser-utils.h"
 
-#include <assert.h>
 #include <math.h>
 
 void plutogfx_path_iterator_init(plutogfx_path_iterator_t* it,
@@ -45,11 +44,16 @@ plutogfx_path_t* plutogfx_path_create(void)
     plutogfx_path_t* path = malloc(sizeof(plutogfx_path_t));
     plutogfx_init_reference(path);
     path->num_points = 0;
-    path->num_contours = 0;
-    path->num_curves = 0;
     path->start_point = PLUTOGFX_EMPTY_POINT;
     plutogfx_array_init(&path->elements);
     return path;
+}
+
+plutogfx_path_t* plutogfx_path_clone(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
+{
+    plutogfx_path_t* clone = plutogfx_path_create();
+    plutogfx_path_add_path(clone, path, matrix);
+    return clone;
 }
 
 plutogfx_path_t* plutogfx_path_reference(plutogfx_path_t* path)
@@ -96,7 +100,6 @@ void plutogfx_path_move_to(plutogfx_path_t* path, float x, float y)
     plutogfx_path_element_t* elements = plutogfx_path_add_command(path, PLUTOGFX_PATH_COMMAND_MOVE_TO, 1);
     elements[0].point = PLUTOGFX_MAKE_POINT(x, y);
     path->start_point = PLUTOGFX_MAKE_POINT(x, y);
-    path->num_contours += 1;
 }
 
 void plutogfx_path_line_to(plutogfx_path_t* path, float x, float y)
@@ -126,7 +129,6 @@ void plutogfx_path_cubic_to(plutogfx_path_t* path, float x1, float y1, float x2,
     elements[0].point = PLUTOGFX_MAKE_POINT(x1, y1);
     elements[1].point = PLUTOGFX_MAKE_POINT(x2, y2);
     elements[2].point = PLUTOGFX_MAKE_POINT(x3, y3);
-    path->num_curves += 1;
 }
 
 void plutogfx_path_arc_to(plutogfx_path_t* path, float rx, float ry, float angle,
@@ -247,8 +249,6 @@ void plutogfx_path_reset(plutogfx_path_t* path)
     plutogfx_array_clear(&path->elements);
     path->start_point = PLUTOGFX_EMPTY_POINT;
     path->num_points = 0;
-    path->num_contours = 0;
-    path->num_curves = 0;
 }
 
 void plutogfx_path_add_rect(plutogfx_path_t* path, float x, float y, float w, float h)
@@ -314,27 +314,6 @@ void plutogfx_path_add_circle(plutogfx_path_t* path, float cx, float cy, float r
     plutogfx_path_add_ellipse(path, cx, cy, r, r);
 }
 
-void plutogfx_path_transform(plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
-{
-    plutogfx_matrix_map_point(matrix, &path->start_point, &path->start_point);
-
-    plutogfx_path_element_t* elements = path->elements.data;
-    for(int i = 0; i < path->elements.size; i += elements[i].header.length) {
-        switch(elements[i].header.command) {
-        case PLUTOGFX_PATH_COMMAND_MOVE_TO:
-        case PLUTOGFX_PATH_COMMAND_LINE_TO:
-        case PLUTOGFX_PATH_COMMAND_CLOSE:
-            plutogfx_matrix_map_point(matrix, &elements[i + 1].point, &elements[i + 1].point);
-            break;
-        case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
-            plutogfx_matrix_map_point(matrix, &elements[i + 1].point, &elements[i + 1].point);
-            plutogfx_matrix_map_point(matrix, &elements[i + 2].point, &elements[i + 2].point);
-            plutogfx_matrix_map_point(matrix, &elements[i + 3].point, &elements[i + 3].point);
-            break;
-        }
-    }
-}
-
 void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source, const plutogfx_matrix_t* matrix)
 {
     if(source->elements.size == 0)
@@ -343,8 +322,6 @@ void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source
         plutogfx_array_append(&path->elements, source->elements.data, source->elements.size);
         path->start_point = source->start_point;
         path->num_points += source->num_points;
-        path->num_contours += source->num_contours;
-        path->num_curves += source->num_curves;
         return;
     }
 
@@ -372,319 +349,209 @@ void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source
     }
 }
 
-void plutogfx_path_traverse(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    plutogfx_path_traverse_func_t traverse_func, void* closure)
+void plutogfx_path_transform(plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
 {
-    plutogfx_path_iterator_t it;
-    plutogfx_path_iterator_init(&it, path, matrix);
+    plutogfx_matrix_map_point(matrix, &path->start_point, &path->start_point);
 
-    plutogfx_point_t points[3];
-    while(plutogfx_path_iterator_has_next(&it)) {
-        switch(plutogfx_path_iterator_next(&it, points)) {
-        case PLUTOGFX_PATH_COMMAND_MOVE_TO:
-            traverse_func(closure, PLUTOGFX_PATH_COMMAND_MOVE_TO, points, 1);
-            break;
-        case PLUTOGFX_PATH_COMMAND_LINE_TO:
-            traverse_func(closure, PLUTOGFX_PATH_COMMAND_LINE_TO, points, 1);
-            break;
-        case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
-            traverse_func(closure, PLUTOGFX_PATH_COMMAND_CUBIC_TO, points, 3);
-            break;
-        case PLUTOGFX_PATH_COMMAND_CLOSE:
-            traverse_func(closure, PLUTOGFX_PATH_COMMAND_CLOSE, points, 1);
-            break;
-        }
-    }
-}
-
-typedef struct {
-    float x1; float y1;
-    float x2; float y2;
-    float x3; float y3;
-    float x4; float y4;
-} bezier_t;
-
-static inline void split_bezier(const bezier_t* b, bezier_t* first, bezier_t* second)
-{
-    float c = (b->x2 + b->x3) * 0.5f;
-    first->x2 = (b->x1 + b->x2) * 0.5f;
-    second->x3 = (b->x3 + b->x4) * 0.5f;
-    first->x1 = b->x1;
-    second->x4 = b->x4;
-    first->x3 = (first->x2 + c) * 0.5f;
-    second->x2 = (second->x3 + c) * 0.5f;
-    first->x4 = second->x1 = (first->x3 + second->x2) * 0.5f;
-
-    c = (b->y2 + b->y3) * 0.5f;
-    first->y2 = (b->y1 + b->y2) * 0.5f;
-    second->y3 = (b->y3 + b->y4) * 0.5f;
-    first->y1 = b->y1;
-    second->y4 = b->y4;
-    first->y3 = (first->y2 + c) * 0.5f;
-    second->y2 = (second->y3 + c) * 0.5f;
-    first->y4 = second->y1 = (first->y3 + second->y2) * 0.5f;
-}
-
-void plutogfx_path_traverse_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    plutogfx_path_traverse_func_t traverse_func, void* closure)
-{
-    const float threshold = 0.25f;
-
-    plutogfx_path_iterator_t it;
-    plutogfx_path_iterator_init(&it, path, matrix);
-
-    bezier_t beziers[32];
-    plutogfx_point_t points[3];
-    plutogfx_point_t current_point = {0, 0};
-    while(plutogfx_path_iterator_has_next(&it)) {
-        plutogfx_path_command_t command = plutogfx_path_iterator_next(&it, points);
-        switch(command) {
+    plutogfx_path_element_t* elements = path->elements.data;
+    for(int i = 0; i < path->elements.size; i += elements[i].header.length) {
+        switch(elements[i].header.command) {
         case PLUTOGFX_PATH_COMMAND_MOVE_TO:
         case PLUTOGFX_PATH_COMMAND_LINE_TO:
         case PLUTOGFX_PATH_COMMAND_CLOSE:
-            traverse_func(closure, command, points, 1);
-            current_point = points[0];
+            plutogfx_matrix_map_point(matrix, &elements[i + 1].point, &elements[i + 1].point);
             break;
         case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
-            beziers[0].x1 = current_point.x;
-            beziers[0].y1 = current_point.y;
-            beziers[0].x2 = points[0].x;
-            beziers[0].y2 = points[0].y;
-            beziers[0].x3 = points[1].x;
-            beziers[0].y3 = points[1].y;
-            beziers[0].x4 = points[2].x;
-            beziers[0].y4 = points[2].y;
-            bezier_t* b = beziers;
-            while(b >= beziers) {
-                float y4y1 = b->y4 - b->y1;
-                float x4x1 = b->x4 - b->x1;
-                float l = fabsf(x4x1) + fabsf(y4y1);
-                float d;
-                if(l > 1.f) {
-                    d = fabsf((x4x1)*(b->y1 - b->y2) - (y4y1)*(b->x1 - b->x2))
-                        + fabsf((x4x1)*(b->y1 - b->y3) - (y4y1)*(b->x1 - b->x3));
-                } else {
-                    d = fabsf(b->x1 - b->x2) + fabsf(b->y1 - b->y2)
-                        + fabsf(b->x1 - b->x3) + fabsf(b->y1 - b->y3);
-                    l = 1.f;
-                }
-
-                if(d < threshold*l || b == beziers + 31) {
-                    plutogfx_point_t p = { b->x4, b->y4 };
-                    traverse_func(closure, PLUTOGFX_PATH_COMMAND_LINE_TO, &p, 1);
-                    --b;
-                } else {
-                    split_bezier(b, b + 1, b);
-                    ++b;
-                }
-            }
-
-            current_point = points[2];
+            plutogfx_matrix_map_point(matrix, &elements[i + 1].point, &elements[i + 1].point);
+            plutogfx_matrix_map_point(matrix, &elements[i + 2].point, &elements[i + 2].point);
+            plutogfx_matrix_map_point(matrix, &elements[i + 3].point, &elements[i + 3].point);
             break;
         }
     }
 }
 
 typedef struct {
-    const float* dashes; int num_dashes;
-    float start_phase; float phase;
-    int start_index; int index;
-    bool start_toggle; bool toggle;
-    plutogfx_point_t current_point;
-    plutogfx_path_traverse_func_t traverse_func;
-    void* closure;
-} dasher_t;
-
-static void dash_traverse_func(void* closure, plutogfx_path_command_t command,
-    const plutogfx_point_t* points, int num_points)
-{
-    dasher_t* dasher = (dasher_t*)(closure);
-    if(command == PLUTOGFX_PATH_COMMAND_MOVE_TO) {
-        if(dasher->start_toggle)
-            dasher->traverse_func(dasher->closure, PLUTOGFX_PATH_COMMAND_MOVE_TO, points, num_points);
-        dasher->current_point = points[0];
-        dasher->phase = dasher->start_phase;
-        dasher->index = dasher->start_index;
-        dasher->toggle = dasher->start_toggle;
-        return;
-    }
-
-    assert(command == PLUTOGFX_PATH_COMMAND_LINE_TO || command == PLUTOGFX_PATH_COMMAND_CLOSE);
-    plutogfx_point_t p0 = dasher->current_point;
-    plutogfx_point_t p1 = points[0];
-    float dx = p1.x - p0.x;
-    float dy = p1.y - p0.y;
-    float dist0 = sqrtf(dx*dx + dy*dy);
-    float dist1 = 0.f;
-    while(dist0 - dist1 > dasher->dashes[dasher->index % dasher->num_dashes] - dasher->phase) {
-        dist1 += dasher->dashes[dasher->index % dasher->num_dashes] - dasher->phase;
-        float a = dist1 / dist0;
-        plutogfx_point_t p = { p0.x + a * dx, p0.y + a * dy };
-        if(dasher->toggle) {
-            dasher->traverse_func(dasher->closure, PLUTOGFX_PATH_COMMAND_LINE_TO, &p, 1);
-        } else {
-            dasher->traverse_func(dasher->closure, PLUTOGFX_PATH_COMMAND_MOVE_TO, &p, 1);
-        }
-
-        dasher->phase = 0.f;
-        dasher->toggle = !dasher->toggle;
-        dasher->index++;
-    }
-
-    if(dasher->toggle) {
-        dasher->traverse_func(dasher->closure, PLUTOGFX_PATH_COMMAND_LINE_TO, &p1, 1);
-    }
-
-    dasher->phase += dist0 - dist1;
-    dasher->current_point = p1;
-}
-
-void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    const float* dashes, int num_dashes, float offset,
-    plutogfx_path_traverse_func_t traverse_func, void* closure)
-{
-    float dash_sum = 0.f;
-    for(int i = 0; i < num_dashes; i++)
-        dash_sum += dashes[i];
-    if(num_dashes % 2 == 1)
-        dash_sum *= 2.f;
-    if(dash_sum <= 0.f) {
-        plutogfx_path_traverse(path, matrix, traverse_func, closure);
-        return;
-    }
-
-    dasher_t dasher;
-    dasher.dashes = dashes;
-    dasher.num_dashes = num_dashes;
-    dasher.start_phase = fmodf(offset, dash_sum);
-    if(dasher.start_phase < 0.f)
-        dasher.start_phase += dash_sum;
-    dasher.start_index = 0;
-    dasher.start_toggle = true;
-    while(dasher.start_phase > 0.f
-        && dasher.start_phase >= dasher.dashes[dasher.start_index % dasher.num_dashes]) {
-        dasher.start_phase -= dashes[dasher.start_index % dasher.num_dashes];
-        dasher.start_toggle = !dasher.start_toggle;
-        dasher.start_index++;
-    }
-
-    dasher.phase = dasher.start_phase;
-    dasher.index = dasher.start_index;
-    dasher.toggle = dasher.start_toggle;
-    dasher.current_point = PLUTOGFX_EMPTY_POINT;
-    dasher.traverse_func = traverse_func;
-    dasher.closure = closure;
-    plutogfx_path_traverse_flatten(path, matrix, dash_traverse_func, &dasher);
-}
-
-plutogfx_path_t* plutogfx_path_clone(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
-{
-    plutogfx_path_t* clone = plutogfx_path_create();
-    plutogfx_path_add_path(clone, path, matrix);
-    return clone;
-}
-
-static void clone_traverse_func(void* closure, plutogfx_path_command_t command,
-    const plutogfx_point_t* points, int num_points)
-{
-    plutogfx_path_t* path = (plutogfx_path_t*)(closure);
-    switch(command) {
-    case PLUTOGFX_PATH_COMMAND_MOVE_TO:
-        plutogfx_path_move_to(path, points[0].x, points[0].y);
-        break;
-    case PLUTOGFX_PATH_COMMAND_LINE_TO:
-        plutogfx_path_line_to(path, points[0].x, points[0].y);
-        break;
-    case PLUTOGFX_PATH_COMMAND_CUBIC_TO:
-        plutogfx_path_cubic_to(path, points[0].x, points[0].y, points[1].x,
-            points[1].y, points[2].x, points[2].y);
-        break;
-    case PLUTOGFX_PATH_COMMAND_CLOSE:
-        plutogfx_path_close(path);
-        break;
-    }
-}
-
-plutogfx_path_t* plutogfx_path_clone_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
-{
-    plutogfx_path_t* clone = plutogfx_path_create();
-    plutogfx_path_reserve(clone, path->elements.size + path->num_curves * 32);
-    plutogfx_path_traverse_flatten(path, matrix, clone_traverse_func, clone);
-    return clone;
-}
-
-plutogfx_path_t* plutogfx_path_clone_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    const float* dashes, int num_dashes, float offset)
-{
-    plutogfx_path_t* clone = plutogfx_path_create();
-    plutogfx_path_reserve(clone, path->elements.size + path->num_curves * 32);
-    plutogfx_path_traverse_dashed(path, matrix, dashes, num_dashes, offset, clone_traverse_func, clone);
-    return clone;
-}
-
-typedef struct {
-    plutogfx_point_t current_point;
-    bool is_first_point;
-    float length;
     float x1;
     float y1;
     float x2;
     float y2;
-} extents_calculator_t;
+} bounds_t;
 
-static void extents_traverse_func(void* closure, plutogfx_path_command_t command,
-    const plutogfx_point_t* points, int num_points)
+static void extend_bounds(bounds_t* bounds, const plutogfx_point_t* point)
 {
-    extents_calculator_t* calculator = (extents_calculator_t*)(closure);
-    if(calculator->is_first_point) {
-        assert(command == PLUTOGFX_PATH_COMMAND_MOVE_TO);
-        calculator->is_first_point = false;
-        calculator->current_point = points[0];
-        calculator->x1 = points[0].x;
-        calculator->y1 = points[0].y;
-        calculator->x2 = points[0].x;
-        calculator->y2 = points[0].y;
-        calculator->length = 0;
-        return;
+    bounds->x1 = plutogfx_minf(bounds->x1, point->x);
+    bounds->y1 = plutogfx_minf(bounds->y1, point->y);
+    bounds->x2 = plutogfx_maxf(bounds->x2, point->x);
+    bounds->y2 = plutogfx_maxf(bounds->y2, point->y);
+}
+
+static float cubic_value(float a, float b, float c, float d, float t)
+{
+    const float u = 1.f - t;
+    return (u * u * u * a)
+        + (3.f * u * u * t * b)
+        + (3.f * u * t * t * c)
+        + (t * t * t * d);
+}
+
+static int cubic_extrema(float a, float b, float c, float d, float roots[2])
+{
+    const float qa = -a + 3.f * b - 3.f * c + d;
+    const float qb = 2.f * (a - 2.f * b + c);
+    const float qc = b - a;
+
+    float t[2];
+    int count = 0;
+    if(qa == 0.f) {
+        if(qb != 0.f) {
+            t[count++] = -qc / qb;
+        }
+    } else {
+        const float discriminant = qb * qb - 4.f * qa * qc;
+        if(discriminant >= 0.f) {
+            const float q = -0.5f * (qb + copysignf(sqrtf(discriminant), qb));
+            t[count++] = q / qa;
+            if(q != 0.f) {
+                t[count++] = qc / q;
+            }
+        }
     }
 
-    for(int i = 0; i < num_points; i++) {
-        calculator->x1 = plutogfx_minf(calculator->x1, points[i].x);
-        calculator->y1 = plutogfx_minf(calculator->y1, points[i].y);
-        calculator->x2 = plutogfx_maxf(calculator->x2, points[i].x);
-        calculator->y2 = plutogfx_maxf(calculator->y2, points[i].y);
-        if(command != PLUTOGFX_PATH_COMMAND_MOVE_TO) {
-            calculator->length += hypotf(points[i].x - calculator->current_point.x,
-                points[i].y - calculator->current_point.y);
+    int num_roots = 0;
+    for(int i = 0; i < count; i++) {
+        if(t[i] > 0.f && t[i] < 1.f) {
+            roots[num_roots++] = t[i];
         }
+    }
 
-        calculator->current_point = points[i];
+    return num_roots;
+}
+
+static void cubic_axis_bounds(float a, float b, float c, float d, float* min, float* max)
+{
+    float roots[2];
+    const int num_roots = cubic_extrema(a, b, c, d, roots);
+    for(int i = 0; i < num_roots; i++) {
+        const float value = cubic_value(a, b, c, d, roots[i]);
+        *min = plutogfx_minf(*min, value);
+        *max = plutogfx_maxf(*max, value);
     }
 }
 
-float plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+void plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
     plutogfx_rect_t* extents, bool tight)
 {
-    extents_calculator_t calculator = {{0, 0}, true, 0, 0, 0, 0, 0};
-    if(tight) {
-        plutogfx_path_traverse_flatten(path, matrix, extents_traverse_func, &calculator);
-    } else {
-        plutogfx_path_traverse(path, matrix, extents_traverse_func, &calculator);
+    bounds_t bounds = {0, 0, 0, 0};
+
+    plutogfx_path_iterator_t it;
+    plutogfx_path_iterator_init(&it, path, matrix);
+
+    plutogfx_point_t current_point = {0, 0};
+    plutogfx_point_t points[3];
+
+    bool is_first_point = true;
+    while(plutogfx_path_iterator_has_next(&it)) {
+        const plutogfx_path_command_t command = plutogfx_path_iterator_next(&it, points);
+        if(is_first_point) {
+            bounds.x1 = bounds.x2 = points[0].x;
+            bounds.y1 = bounds.y2 = points[0].y;
+            is_first_point = false;
+        }
+
+        if(command == PLUTOGFX_PATH_COMMAND_CUBIC_TO) {
+            if(tight) {
+                extend_bounds(&bounds, &points[2]);
+                cubic_axis_bounds(current_point.x, points[0].x, points[1].x, points[2].x, &bounds.x1, &bounds.x2);
+                cubic_axis_bounds(current_point.y, points[0].y, points[1].y, points[2].y, &bounds.y1, &bounds.y2);
+            } else {
+                for(int i = 0; i < 3; i++) {
+                    extend_bounds(&bounds, &points[i]);
+                }
+            }
+
+            current_point = points[2];
+        } else {
+            extend_bounds(&bounds, &points[0]);
+            current_point = points[0];
+        }
     }
 
-    if(extents) {
-        extents->x = calculator.x1;
-        extents->y = calculator.y1;
-        extents->w = calculator.x2 - calculator.x1;
-        extents->h = calculator.y2 - calculator.y1;
-    }
+    extents->x = bounds.x1;
+    extents->y = bounds.y1;
+    extents->w = bounds.x2 - bounds.x1;
+    extents->h = bounds.y2 - bounds.y1;
+}
 
-    return calculator.length;
+static float point_distance(const plutogfx_point_t* a, const plutogfx_point_t* b)
+{
+    return hypotf(b->x - a->x, b->y - a->y);
+}
+
+typedef struct {
+    plutogfx_point_t p0;
+    plutogfx_point_t p1;
+    plutogfx_point_t p2;
+    plutogfx_point_t p3;
+} bezier_t;
+
+static plutogfx_point_t mid_point(const plutogfx_point_t* a, const plutogfx_point_t* b)
+{
+    return PLUTOGFX_MAKE_POINT((a->x + b->x) * 0.5f, (a->y + b->y) * 0.5f);
+}
+
+static void split_bezier(const bezier_t* b, bezier_t* first, bezier_t* second)
+{
+    const plutogfx_point_t p12 = mid_point(&b->p1, &b->p2);
+    first->p0 = b->p0;
+    first->p1 = mid_point(&b->p0, &b->p1);
+    first->p2 = mid_point(&first->p1, &p12);
+    second->p3 = b->p3;
+    second->p2 = mid_point(&b->p2, &b->p3);
+    second->p1 = mid_point(&p12, &second->p2);
+    first->p3 = second->p0 = mid_point(&first->p2, &second->p1);
+}
+
+static float bezier_length(const bezier_t* b, int depth)
+{
+    const float chord = point_distance(&b->p0, &b->p3);
+    const float polygon = point_distance(&b->p0, &b->p1) + point_distance(&b->p1, &b->p2) + point_distance(&b->p2, &b->p3);
+    if(polygon - chord <= 0.01f * polygon || depth == 16)
+        return (2.f * chord + polygon) / 3.f;
+    bezier_t first, second;
+    split_bezier(b, &first, &second);
+    return bezier_length(&first, depth + 1) + bezier_length(&second, depth + 1);
 }
 
 float plutogfx_path_length(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
 {
-    return plutogfx_path_extents(path, matrix, NULL, true);
+    float length = 0.f;
+
+    plutogfx_path_iterator_t it;
+    plutogfx_path_iterator_init(&it, path, matrix);
+
+    plutogfx_point_t current_point = {0, 0};
+    plutogfx_point_t points[3];
+    while(plutogfx_path_iterator_has_next(&it)) {
+        switch(plutogfx_path_iterator_next(&it, points)) {
+        case PLUTOGFX_PATH_COMMAND_MOVE_TO:
+            current_point = points[0];
+            break;
+        case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
+            const bezier_t b = {current_point, points[0], points[1], points[2]};
+            length += bezier_length(&b, 0);
+            current_point = points[2];
+            break;
+        }
+
+        case PLUTOGFX_PATH_COMMAND_LINE_TO:
+        case PLUTOGFX_PATH_COMMAND_CLOSE:
+            length += point_distance(&current_point, &points[0]);
+            current_point = points[0];
+            break;
+        }
+    }
+
+    return length;
 }
 
 static inline bool parse_arc_flag(const char** begin, const char* end, bool* flag)

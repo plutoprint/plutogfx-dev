@@ -208,8 +208,9 @@ bool plutogfx_path_iterator_has_next(const plutogfx_path_iterator_t* it);
 plutogfx_path_command_t plutogfx_path_iterator_next(plutogfx_path_iterator_t* it, plutogfx_point_t points[3]);
 
 plutogfx_path_t* plutogfx_path_create(void);
-plutogfx_path_t* plutogfx_path_reference(plutogfx_path_t* path);
+plutogfx_path_t* plutogfx_path_clone(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 
+plutogfx_path_t* plutogfx_path_reference(plutogfx_path_t* path);
 int plutogfx_path_get_reference_count(plutogfx_path_t* path);
 void plutogfx_path_destroy(plutogfx_path_t* path);
 
@@ -230,22 +231,10 @@ void plutogfx_path_add_round_rect(plutogfx_path_t* path, float x, float y, float
 void plutogfx_path_add_ellipse(plutogfx_path_t* path, float cx, float cy, float rx, float ry);
 void plutogfx_path_add_circle(plutogfx_path_t* path, float cx, float cy, float r);
 void plutogfx_path_add_path(plutogfx_path_t* path, const plutogfx_path_t* source, const plutogfx_matrix_t* matrix);
+
 void plutogfx_path_transform(plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 
-typedef void (*plutogfx_path_traverse_func_t)(void* closure, plutogfx_path_command_t command,
-    const plutogfx_point_t* points, int num_points);
-
-void plutogfx_path_traverse(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    plutogfx_path_traverse_func_t traverse_func, void* closure);
-void plutogfx_path_traverse_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    plutogfx_path_traverse_func_t traverse_func, void* closure);
-void plutogfx_path_traverse_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    const float* dashes, int num_dashes, float offset, plutogfx_path_traverse_func_t traverse_func, void* closure);
-plutogfx_path_t* plutogfx_path_clone(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
-plutogfx_path_t* plutogfx_path_clone_flatten(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
-plutogfx_path_t* plutogfx_path_clone_dashed(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
-    const float* dashes, int num_dashes, float offset);
-float plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
+void plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix,
     plutogfx_rect_t* extents, bool tight);
 float plutogfx_path_length(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix);
 

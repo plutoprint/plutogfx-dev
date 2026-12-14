@@ -10,8 +10,6 @@ PLUTOGFX_ARRAY_TYPEDEF(plutogfx_path_element_t, plutogfx_path_element_array_t);
 struct _plutogfx_path {
     plutogfx_ref_count_t ref_count;
     int num_points;
-    int num_contours;
-    int num_curves;
     plutogfx_point_t start_point;
     plutogfx_path_element_array_t elements;
 };
