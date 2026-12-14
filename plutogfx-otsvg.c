@@ -2292,11 +2292,7 @@ static plutogfx_image_t* load_image(const element_t* element)
     uint8_t* data = decode_base64(it, end - it, &length);
     if(data == NULL)
         return NULL;
-    if(length >= 3 && memcmp(data, "\xFF\xD8\xFF", 3) == 0)
-        return plutogfx_image_create_from_jpeg(data, length, free, data);
-    plutogfx_image_t* image = NULL;
-    if(length >= 8 && memcmp(data, "\x89PNG\r\n\x1A\n", 8) == 0)
-        image = plutogfx_image_create_from_png(data, length);
+    plutogfx_image_t* image = plutogfx_image_load_from_data(data, length);
     free(data);
     return image;
 }

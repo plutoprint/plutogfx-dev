@@ -17,15 +17,14 @@ struct _plutogfx_image {
     int height;
     int stride;
     uint8_t* pixels;
-    const uint8_t* jpeg_data;
+    uint8_t* jpeg_data;
     uint32_t jpeg_length;
     plutogfx_colorspace_t jpeg_colorspace;
-    plutogfx_destroy_func_t destroy_func;
-    void* closure;
 };
 
 bool plutogfx_image_write_to_png_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output);
 bool plutogfx_image_write_to_jpeg_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality);
+bool plutogfx_image_write_to_webp_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality);
 
 #define PLUTOGFX_UNPACK_PIXEL(pixel, r, g, b, a) \
     do { \

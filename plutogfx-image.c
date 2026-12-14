@@ -44,8 +44,6 @@ static plutogfx_image_t* plutogfx_image_uninitialized(int width, int height)
     image->jpeg_data = NULL;
     image->jpeg_length = 0;
     image->jpeg_colorspace = PLUTOGFX_COLORSPACE_UNKNOWN;
-    image->destroy_func = NULL;
-    image->closure = NULL;
     return image;
 }
 
@@ -71,7 +69,7 @@ static void premultiply_argb(uint8_t* pixels, int width, int height, int stride)
     }
 }
 
-plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length)
+plutogfx_image_t* plutogfx_image_load_from_png(const uint8_t* data, uint32_t length)
 {
     png_image png;
     memset(&png, 0, sizeof(png));
@@ -164,20 +162,16 @@ static plutogfx_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
     return image;
 }
 
-plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length,
-    plutogfx_destroy_func_t destroy_func, void* closure)
+plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t length)
 {
     plutogfx_image_t* image = decode_jpeg(data, length);
     if(image == NULL) {
-        if(destroy_func)
-            destroy_func(closure);
         return NULL;
     }
 
-    image->jpeg_data = data;
+    image->jpeg_data = malloc(length);
     image->jpeg_length = length;
-    image->destroy_func = destroy_func;
-    image->closure = closure;
+    memcpy(image->jpeg_data, data, length);
     return image;
 }
 
@@ -195,8 +189,7 @@ int plutogfx_image_get_reference_count(const plutogfx_image_t* image)
 void plutogfx_image_destroy(plutogfx_image_t* image)
 {
     if(plutogfx_destroy_reference(image)) {
-        if(image->destroy_func)
-            image->destroy_func(image->closure);
+        free(image->jpeg_data);
         free(image);
     }
 }

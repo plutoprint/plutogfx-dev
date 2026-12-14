@@ -159,7 +159,7 @@ static hb_bool_t paint_image(hb_paint_funcs_t* funcs, void* paint_data, hb_blob_
 
     unsigned int length = 0;
     const char* data = hb_blob_get_data(blob, &length);
-    plutogfx_image_t* image = plutogfx_image_create_from_png((const uint8_t*)(data), length);
+    plutogfx_image_t* image = plutogfx_image_load_from_png((const uint8_t*)(data), length);
     if(image == NULL) {
         return false;
     }
