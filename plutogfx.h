@@ -262,7 +262,7 @@ plutogfx_image_t* plutogfx_image_reference(plutogfx_image_t* image);
 int plutogfx_image_get_reference_count(const plutogfx_image_t* image);
 void plutogfx_image_destroy(plutogfx_image_t* image);
 
-uint8_t* plutogfx_image_get_data(const plutogfx_image_t* image);
+const uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image);
 int plutogfx_image_get_width(const plutogfx_image_t* image);
 int plutogfx_image_get_height(const plutogfx_image_t* image);
 int plutogfx_image_get_stride(const plutogfx_image_t* image);

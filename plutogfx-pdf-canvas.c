@@ -1150,7 +1150,7 @@ static int pdf_canvas_write_image_data(plutogfx_pdf_canvas_t* canvas,
 
 static int pdf_canvas_write_image(plutogfx_pdf_canvas_t* canvas, const plutogfx_image_t* image)
 {
-    const uint8_t* pixels = plutogfx_image_get_data(image);
+    const uint8_t* pixels = plutogfx_image_get_pixels(image);
     const int width = plutogfx_image_get_width(image);
     const int height = plutogfx_image_get_height(image);
     const int stride = plutogfx_image_get_stride(image);

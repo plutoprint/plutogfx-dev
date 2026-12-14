@@ -4,8 +4,6 @@
 #include "plutogfx.h"
 #include "plutogfx-atomic.h"
 
-typedef union pixman_image pixman_image_t;
-
 typedef enum {
     PLUTOGFX_COLORSPACE_UNKNOWN,
     PLUTOGFX_COLORSPACE_GRAY,
@@ -14,7 +12,10 @@ typedef enum {
 
 struct _plutogfx_image {
     plutogfx_ref_count_t ref_count;
-    pixman_image_t* pixman;
+    int width;
+    int height;
+    int stride;
+    uint8_t* pixels;
     const uint8_t* jpeg_data;
     uint32_t jpeg_length;
     plutogfx_colorspace_t jpeg_colorspace;

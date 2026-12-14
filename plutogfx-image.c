@@ -1,9 +1,9 @@
 #include "plutogfx-image.h"
 
-#include <pixman.h>
 #include <turbojpeg.h>
 #include <png.h>
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,13 +15,32 @@
 #define PLUTOGFX_PNG_FORMAT_ARGB32 PNG_FORMAT_BGRA
 #endif
 
-#define PLUTOGFX_MAX_IMAGE_SIZE 32767
+#define PLUTOGFX_MAX_IMAGE_SIZE 65535
 
-static plutogfx_image_t* plutogfx_image_create_for_pixman(pixman_image_t* pixman)
+static plutogfx_image_t* plutogfx_image_uninitialized(int width, int height)
 {
-    plutogfx_image_t* image = malloc(sizeof(plutogfx_image_t));
+    if(width <= 0 || height <= 0 || width > PLUTOGFX_MAX_IMAGE_SIZE || height > PLUTOGFX_MAX_IMAGE_SIZE) {
+        plutogfx_set_error_message("invalid image size %dx%d", width, height);
+        return NULL;
+    }
+
+    const int stride = width * 4;
+    if(height > INT_MAX / stride) {
+        plutogfx_set_error_message("image too large %dx%d", width, height);
+        return NULL;
+    }
+
+    plutogfx_image_t* image = malloc(sizeof(plutogfx_image_t) + stride * height);
+    if(image == NULL) {
+        plutogfx_set_error_message("image allocation failed %dx%d", width, height);
+        return NULL;
+    }
+
     plutogfx_init_reference(image);
-    image->pixman = pixman;
+    image->width = width;
+    image->height = height;
+    image->stride = stride;
+    image->pixels = (uint8_t*)(image + 1);
     image->jpeg_data = NULL;
     image->jpeg_length = 0;
     image->jpeg_colorspace = PLUTOGFX_COLORSPACE_UNKNOWN;
@@ -30,24 +49,12 @@ static plutogfx_image_t* plutogfx_image_create_for_pixman(pixman_image_t* pixman
     return image;
 }
 
-static pixman_image_t* create_pixman_image(int width, int height, bool clear)
-{
-    if(width <= 0 || height <= 0 || width > PLUTOGFX_MAX_IMAGE_SIZE || height > PLUTOGFX_MAX_IMAGE_SIZE) {
-        plutogfx_set_error_message("invalid image size %dx%d", width, height);
-        return NULL;
-    }
-
-    if(clear)
-        return pixman_image_create_bits(PIXMAN_a8r8g8b8, width, height, NULL, 0);
-    return pixman_image_create_bits_no_clear(PIXMAN_a8r8g8b8, width, height, NULL, 0);
-}
-
 plutogfx_image_t* plutogfx_image_create(int width, int height)
 {
-    pixman_image_t* pixman = create_pixman_image(width, height, true);
-    if(pixman == NULL)
-        return NULL;
-    return plutogfx_image_create_for_pixman(pixman);
+    plutogfx_image_t* image = plutogfx_image_uninitialized(width, height);
+    if(image)
+        memset(image->pixels, 0, image->stride * image->height);
+    return image;
 }
 
 static void premultiply_argb(uint8_t* pixels, int width, int height, int stride)
@@ -64,7 +71,7 @@ static void premultiply_argb(uint8_t* pixels, int width, int height, int stride)
     }
 }
 
-static pixman_image_t* decode_png(const uint8_t* data, uint32_t length)
+plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length)
 {
     png_image png;
     memset(&png, 0, sizeof(png));
@@ -75,32 +82,21 @@ static pixman_image_t* decode_png(const uint8_t* data, uint32_t length)
         return NULL;
     }
 
-    pixman_image_t* pixman = create_pixman_image(png.width, png.height, false);
-    if(pixman == NULL) {
+    plutogfx_image_t* image = plutogfx_image_uninitialized(png.width, png.height);
+    if(image == NULL) {
         png_image_free(&png);
         return NULL;
     }
 
-    uint8_t* pixels = (uint8_t*)pixman_image_get_data(pixman);
-    int stride = pixman_image_get_stride(pixman);
-
     png.format = PLUTOGFX_PNG_FORMAT_ARGB32;
-    if(!png_image_finish_read(&png, NULL, pixels, stride, NULL)) {
+    if(!png_image_finish_read(&png, NULL, image->pixels, image->stride, NULL)) {
         plutogfx_set_error_message("png error: %s", png.message);
-        pixman_image_unref(pixman);
+        plutogfx_image_destroy(image);
         return NULL;
     }
 
-    premultiply_argb(pixels, png.width, png.height, stride);
-    return pixman;
-}
-
-plutogfx_image_t* plutogfx_image_create_from_png(const uint8_t* data, uint32_t length)
-{
-    pixman_image_t* pixman = decode_png(data, length);
-    if(pixman == NULL)
-        return NULL;
-    return plutogfx_image_create_for_pixman(pixman);
+    premultiply_argb(image->pixels, image->width, image->height, image->stride);
+    return image;
 }
 
 static plutogfx_colorspace_t to_plutogfx_colorspace(int colorspace)
@@ -131,7 +127,7 @@ static void convert_cmyk_to_argb(uint8_t* pixels, int width, int height, int str
     }
 }
 
-static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogfx_colorspace_t* colorspace)
+static plutogfx_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
 {
     tjhandle tj = tjInitDecompress();
     if(tj == NULL) {
@@ -139,54 +135,47 @@ static pixman_image_t* decode_jpeg(const uint8_t* data, uint32_t length, plutogf
         return NULL;
     }
 
-    int width, height, jpeg_subsamp, jpeg_colorspace;
-    if(tjDecompressHeader3(tj, data, length, &width, &height, &jpeg_subsamp, &jpeg_colorspace) == -1) {
+    int width, height, subsamp, colorspace;
+    if(tjDecompressHeader3(tj, data, length, &width, &height, &subsamp, &colorspace) == -1) {
         plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
         tjDestroy(tj);
         return NULL;
     }
 
-    pixman_image_t* pixman = create_pixman_image(width, height, false);
-    if(pixman == NULL) {
+    plutogfx_image_t* image = plutogfx_image_uninitialized(width, height);
+    if(image == NULL) {
         tjDestroy(tj);
         return NULL;
     }
 
-    uint8_t* pixels = (uint8_t*)pixman_image_get_data(pixman);
-    int stride = pixman_image_get_stride(pixman);
-
-    const bool cmyk = jpeg_colorspace == TJCS_CMYK || jpeg_colorspace == TJCS_YCCK;
-    if(tjDecompress2(tj, data, length, pixels, width, stride, height,
+    const bool cmyk = colorspace == TJCS_CMYK || colorspace == TJCS_YCCK;
+    if(tjDecompress2(tj, data, length, image->pixels, width, image->stride, height,
         cmyk ? TJPF_CMYK : PLUTOGFX_TJPF_ARGB32, 0) == -1) {
         plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
-        pixman_image_unref(pixman);
+        plutogfx_image_destroy(image);
         tjDestroy(tj);
         return NULL;
     }
 
     if(cmyk)
-        convert_cmyk_to_argb(pixels, width, height, stride);
-    *colorspace = to_plutogfx_colorspace(jpeg_colorspace);
+        convert_cmyk_to_argb(image->pixels, width, height, image->stride);
+    image->jpeg_colorspace = to_plutogfx_colorspace(colorspace);
     tjDestroy(tj);
-    return pixman;
+    return image;
 }
 
 plutogfx_image_t* plutogfx_image_create_from_jpeg(const uint8_t* data, uint32_t length,
     plutogfx_destroy_func_t destroy_func, void* closure)
 {
-    plutogfx_colorspace_t colorspace = PLUTOGFX_COLORSPACE_UNKNOWN;
-
-    pixman_image_t* pixman = decode_jpeg(data, length, &colorspace);
-    if(pixman == NULL) {
+    plutogfx_image_t* image = decode_jpeg(data, length);
+    if(image == NULL) {
         if(destroy_func)
             destroy_func(closure);
         return NULL;
     }
 
-    plutogfx_image_t* image = plutogfx_image_create_for_pixman(pixman);
     image->jpeg_data = data;
     image->jpeg_length = length;
-    image->jpeg_colorspace = colorspace;
     image->destroy_func = destroy_func;
     image->closure = closure;
     return image;
@@ -206,29 +195,28 @@ int plutogfx_image_get_reference_count(const plutogfx_image_t* image)
 void plutogfx_image_destroy(plutogfx_image_t* image)
 {
     if(plutogfx_destroy_reference(image)) {
-        pixman_image_unref(image->pixman);
         if(image->destroy_func)
             image->destroy_func(image->closure);
         free(image);
     }
 }
 
-uint8_t* plutogfx_image_get_data(const plutogfx_image_t* image)
+const uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image)
 {
-    return (uint8_t*)pixman_image_get_data(image->pixman);
+    return image->pixels;
 }
 
 int plutogfx_image_get_width(const plutogfx_image_t* image)
 {
-    return pixman_image_get_width(image->pixman);
+    return image->width;
 }
 
 int plutogfx_image_get_height(const plutogfx_image_t* image)
 {
-    return pixman_image_get_height(image->pixman);
+    return image->height;
 }
 
 int plutogfx_image_get_stride(const plutogfx_image_t* image)
 {
-    return pixman_image_get_stride(image->pixman);
+    return image->stride;
 }

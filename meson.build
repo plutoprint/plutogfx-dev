@@ -20,7 +20,6 @@ if math_dep.found()
     plutogfx_deps += [math_dep]
 endif
 
-plutogfx_deps += dependency('pixman-1', required: true)
 plutogfx_deps += dependency('libturbojpeg', required: true)
 plutogfx_deps += dependency('libpng', required: true)
 plutogfx_deps += dependency('zlib', required: true)
