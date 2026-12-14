@@ -286,7 +286,7 @@ void plutogfx_image_destroy(plutogfx_image_t* image)
     }
 }
 
-uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image)
+const uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image)
 {
     return image->pixels;
 }

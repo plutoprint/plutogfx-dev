@@ -250,18 +250,26 @@ bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length);
 
 typedef struct _plutogfx_image plutogfx_image_t;
 
-plutogfx_image_t* plutogfx_image_create(int width, int height);
-
-plutogfx_image_t* plutogfx_image_load_from_png(const uint8_t* data, uint32_t length);
-plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t length);
-plutogfx_image_t* plutogfx_image_load_from_webp(const uint8_t* data, uint32_t length);
 plutogfx_image_t* plutogfx_image_load_from_data(const uint8_t* data, uint32_t length);
+
+typedef enum {
+    PLUTOGFX_IMAGE_FORMAT_PNG,
+    PLUTOGFX_IMAGE_FORMAT_JPEG,
+    PLUTOGFX_IMAGE_FORMAT_WEBP
+} plutogfx_image_format_t;
+
+bool plutogfx_image_write_to_file(const plutogfx_image_t* image,
+    const char* filename, plutogfx_image_format_t format, int quality);
+
+bool plutogfx_image_write_to_stream(const plutogfx_image_t* canvas,
+    plutogfx_stream_write_func_t write_func, void* closure,
+    plutogfx_image_format_t format, int quality);
 
 plutogfx_image_t* plutogfx_image_reference(plutogfx_image_t* image);
 int plutogfx_image_get_reference_count(const plutogfx_image_t* image);
 void plutogfx_image_destroy(plutogfx_image_t* image);
 
-uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image);
+const uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image);
 int plutogfx_image_get_width(const plutogfx_image_t* image);
 int plutogfx_image_get_height(const plutogfx_image_t* image);
 int plutogfx_image_get_stride(const plutogfx_image_t* image);
@@ -574,12 +582,12 @@ int plutogfx_image_canvas_get_width(const plutogfx_canvas_t* canvas);
 int plutogfx_image_canvas_get_height(const plutogfx_canvas_t* canvas);
 int plutogfx_image_canvas_get_stride(const plutogfx_canvas_t* canvas);
 
-bool plutogfx_image_canvas_write_to_png(const plutogfx_canvas_t* canvas, const char* filename);
-bool plutogfx_image_canvas_write_to_jpeg(const plutogfx_canvas_t* canvas, const char* filename, int quality);
-bool plutogfx_image_canvas_write_to_png_stream(const plutogfx_canvas_t* canvas,
-    plutogfx_stream_write_func_t write_func, void* closure);
-bool plutogfx_image_canvas_write_to_jpeg_stream(const plutogfx_canvas_t* canvas,
-    plutogfx_stream_write_func_t write_func, void* closure, int quality);
+bool plutogfx_image_canvas_write_to_file(const plutogfx_canvas_t* canvas,
+    const char* filename, plutogfx_image_format_t format, int quality);
+
+bool plutogfx_image_canvas_write_to_stream(const plutogfx_canvas_t* canvas,
+    plutogfx_stream_write_func_t write_func, void* closure,
+    plutogfx_image_format_t format, int quality);
 
 typedef enum {
     PLUTOGFX_PDF_PROFILE_NONE,

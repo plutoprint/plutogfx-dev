@@ -92,56 +92,15 @@ int plutogfx_image_canvas_get_stride(const plutogfx_canvas_t* canvas)
     return image_canvas->image->stride;
 }
 
-bool plutogfx_image_canvas_write_to_png(const plutogfx_canvas_t* canvas, const char* filename)
+bool plutogfx_image_canvas_write_to_file(const plutogfx_canvas_t* canvas,
+    const char* filename, plutogfx_image_format_t format, int quality)
 {
-    plutogfx_output_stream_t* output = plutogfx_output_stream_create_for_file(filename);
-    if(output == NULL) {
-        return false;
-    }
-
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
-    bool success = plutogfx_image_write_to_png_stream(image_canvas->image, output);
-    plutogfx_output_stream_destroy(output);
-    return success;
+    return false;
 }
 
-bool plutogfx_image_canvas_write_to_jpeg(const plutogfx_canvas_t* canvas, const char* filename, int quality)
+bool plutogfx_image_canvas_write_to_stream(const plutogfx_canvas_t* canvas,
+    plutogfx_stream_write_func_t write_func, void* closure,
+    plutogfx_image_format_t format, int quality)
 {
-    plutogfx_output_stream_t* output = plutogfx_output_stream_create_for_file(filename);
-    if(output == NULL) {
-        return false;
-    }
-
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
-    bool success = plutogfx_image_write_to_jpeg_stream(image_canvas->image, output, quality);
-    plutogfx_output_stream_destroy(output);
-    return success;
-}
-
-bool plutogfx_image_canvas_write_to_png_stream(const plutogfx_canvas_t* canvas,
-    plutogfx_stream_write_func_t write_func, void* closure)
-{
-    plutogfx_output_stream_t* output = plutogfx_output_stream_create(write_func, NULL, closure);
-    if(output == NULL) {
-        return false;
-    }
-
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
-    bool success = plutogfx_image_write_to_png_stream(image_canvas->image, output);
-    plutogfx_output_stream_destroy(output);
-    return success;
-}
-
-bool plutogfx_image_canvas_write_to_jpeg_stream(const plutogfx_canvas_t* canvas,
-    plutogfx_stream_write_func_t write_func, void* closure, int quality)
-{
-    plutogfx_output_stream_t* output = plutogfx_output_stream_create(write_func, NULL, closure);
-    if(output == NULL) {
-        return false;
-    }
-
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
-    bool success = plutogfx_image_write_to_jpeg_stream(image_canvas->image, output, quality);
-    plutogfx_output_stream_destroy(output);
-    return success;
+    return false;
 }
