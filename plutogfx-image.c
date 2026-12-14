@@ -3,6 +3,7 @@
 #include <turbojpeg.h>
 #include <png.h>
 #include <webp/decode.h>
+#include <webp/encode.h>
 
 #include <limits.h>
 #include <stdlib.h>
@@ -378,5 +379,45 @@ bool plutogfx_image_write_to_jpeg_stream(const plutogfx_image_t* image, plutogfx
     plutogfx_output_stream_write(output, jpeg_data, jpeg_size);
     tjFree(jpeg_data);
     tjDestroy(tj);
+    return !output->failed;
+}
+
+bool plutogfx_image_write_to_webp_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality)
+{
+    if(image->width > WEBP_MAX_DIMENSION || image->height > WEBP_MAX_DIMENSION) {
+        plutogfx_set_error_message("webp error: image too large %dx%d", image->width, image->height);
+        return false;
+    }
+
+    uint8_t* webp_pixels = malloc(image->stride * image->height);
+    if(webp_pixels == NULL) {
+        plutogfx_set_error_message("webp error: out of memory");
+        return false;
+    }
+
+    for(int y = 0; y < image->height; y++) {
+        const uint32_t* src = (const uint32_t*)(image->pixels + y * image->stride);
+        uint8_t* dst = webp_pixels + y * image->stride;
+        for(int x = 0; x < image->width; x++) {
+            PLUTOGFX_INIT_UNPACK_PIXEL(src[x], r, g, b, a);
+            PLUTOGFX_UNPREMULTIPLY_PIXEL(r, g, b, a);
+            dst[x * 4 + 0] = r;
+            dst[x * 4 + 1] = g;
+            dst[x * 4 + 2] = b;
+            dst[x * 4 + 3] = a;
+        }
+    }
+
+    uint8_t* webp_data = NULL;
+    size_t webp_size = WebPEncodeRGBA(webp_pixels, image->width, image->height, image->stride,
+        PLUTOGFX_CLAMP(quality, 0, 100), &webp_data);
+    free(webp_pixels);
+    if(webp_size == 0) {
+        plutogfx_set_error_message("webp error: encode failed");
+        return false;
+    }
+
+    plutogfx_output_stream_write(output, webp_data, webp_size);
+    WebPFree(webp_data);
     return !output->failed;
 }
