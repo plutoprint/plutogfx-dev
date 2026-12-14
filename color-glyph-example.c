@@ -44,7 +44,7 @@ int main(int argc, char* argv[])
 
     printf("has color: %d\n", plutogfx_font_face_has_color(face));
 
-    plutogfx_canvas_t* canvas = plutogfx_pdf_canvas_create(filename, PLUTOGFX_PDF_VERSION_1_7);
+    plutogfx_canvas_t* canvas = plutogfx_pdf_canvas_create(filename, PLUTOGFX_PDF_PROFILE_NONE);
     plutogfx_text_shaper_t* shaper = plutogfx_text_shaper_create();
 
     plutogfx_pdf_canvas_begin_page(canvas, 595, 842, 72);

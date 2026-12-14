@@ -580,15 +580,14 @@ bool plutogfx_image_canvas_write_to_jpeg_stream(const plutogfx_canvas_t* canvas,
     plutogfx_stream_write_func_t write_func, void* closure, int quality);
 
 typedef enum {
-    PLUTOGFX_PDF_VERSION_1_4,
-    PLUTOGFX_PDF_VERSION_1_5,
-    PLUTOGFX_PDF_VERSION_1_6,
-    PLUTOGFX_PDF_VERSION_1_7
-} plutogfx_pdf_version_t;
+    PLUTOGFX_PDF_PROFILE_NONE,
+    PLUTOGFX_PDF_PROFILE_A_2B,
+    PLUTOGFX_PDF_PROFILE_A_3B
+} plutogfx_pdf_profile_t;
 
-plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_version_t version);
+plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_profile_t profile);
 plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_func_t write_func,
-    plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_version_t version);
+    plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_profile_t profile);
 
 void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, float height, int resolution);
 void plutogfx_pdf_canvas_end_page(plutogfx_canvas_t* canvas);

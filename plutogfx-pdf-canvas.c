@@ -68,7 +68,7 @@ typedef struct pdf_target {
 
 typedef struct {
     plutogfx_canvas_t base;
-    plutogfx_pdf_version_t version;
+    plutogfx_pdf_profile_t profile;
     plutogfx_output_stream_t* output;
     pdf_target_t* page;
     pdf_target_t* target;
@@ -1704,14 +1704,7 @@ static const plutogfx_canvas_backend_t pdf_canvas_backend = {
 
 static void pdf_canvas_write_header(plutogfx_pdf_canvas_t* canvas)
 {
-    static const char* versions[] = {
-        "1.4",
-        "1.5",
-        "1.6",
-        "1.7"
-    };
-
-    plutogfx_output_stream_printf(canvas->output, "%%PDF-%s\n", versions[canvas->version]);
+    plutogfx_output_stream_printf(canvas->output, "%%PDF-1.7\n");
     plutogfx_output_stream_printf(canvas->output, "%%%c%c%c%c\n", 240, 159, 140, 145);
 
     canvas->page_root = pdf_canvas_request_object(canvas);
@@ -2002,7 +1995,7 @@ static void pdf_canvas_write_fonts(plutogfx_pdf_canvas_t* canvas)
     }
 }
 
-static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, plutogfx_pdf_version_t version)
+static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, plutogfx_pdf_profile_t profile)
 {
     plutogfx_pdf_canvas_t* canvas = malloc(sizeof(plutogfx_pdf_canvas_t));
     plutogfx_canvas_init(&canvas->base, PLUTOGFX_CANVAS_TYPE_PDF, &pdf_canvas_backend);
@@ -2019,7 +2012,7 @@ static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, pl
 
     plutogfx_matrix_init_identity(&canvas->page_matrix);
 
-    canvas->version = version;
+    canvas->profile = profile;
     canvas->output = output;
     canvas->page = NULL;
     canvas->target = NULL;
@@ -2046,21 +2039,21 @@ static plutogfx_canvas_t* pdf_canvas_create(plutogfx_output_stream_t* output, pl
     return &canvas->base;
 }
 
-plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_version_t version)
+plutogfx_canvas_t* plutogfx_pdf_canvas_create(const char* filename, plutogfx_pdf_profile_t profile)
 {
     plutogfx_output_stream_t* output = plutogfx_output_stream_create_for_file(filename);
     if(output == NULL)
         return NULL;
-    return pdf_canvas_create(output, version);
+    return pdf_canvas_create(output, profile);
 }
 
 plutogfx_canvas_t* plutogfx_pdf_canvas_create_for_stream(plutogfx_stream_write_func_t write_func,
-    plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_version_t version)
+    plutogfx_stream_close_func_t close_func, void* closure, plutogfx_pdf_profile_t profile)
 {
     plutogfx_output_stream_t* output = plutogfx_output_stream_create(write_func, close_func, closure);
     if(output == NULL)
         return NULL;
-    return pdf_canvas_create(output, version);
+    return pdf_canvas_create(output, profile);
 }
 
 static void pdf_canvas_write_page(plutogfx_pdf_canvas_t* canvas)
