@@ -259,7 +259,7 @@ plutogfx_image_t* plutogfx_image_reference(plutogfx_image_t* image);
 int plutogfx_image_get_reference_count(const plutogfx_image_t* image);
 void plutogfx_image_destroy(plutogfx_image_t* image);
 
-const uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image);
+uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image);
 int plutogfx_image_get_width(const plutogfx_image_t* image);
 int plutogfx_image_get_height(const plutogfx_image_t* image);
 int plutogfx_image_get_stride(const plutogfx_image_t* image);
@@ -564,6 +564,20 @@ void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* ima
 
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents);
 void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location);
+
+plutogfx_canvas_t* plutogfx_image_canvas_create(int width, int height);
+
+const uint8_t* plutogfx_image_canvas_get_pixels(const plutogfx_canvas_t* canvas);
+int plutogfx_image_canvas_get_width(const plutogfx_canvas_t* canvas);
+int plutogfx_image_canvas_get_height(const plutogfx_canvas_t* canvas);
+int plutogfx_image_canvas_get_stride(const plutogfx_canvas_t* canvas);
+
+bool plutogfx_image_canvas_write_to_png(const plutogfx_canvas_t* canvas, const char* filename);
+bool plutogfx_image_canvas_write_to_jpeg(const plutogfx_canvas_t* canvas, const char* filename, int quality);
+bool plutogfx_image_canvas_write_to_png_stream(const plutogfx_canvas_t* canvas,
+    plutogfx_stream_write_func_t write_func, void* closure);
+bool plutogfx_image_canvas_write_to_jpeg_stream(const plutogfx_canvas_t* canvas,
+    plutogfx_stream_write_func_t write_func, void* closure, int quality);
 
 typedef enum {
     PLUTOGFX_PDF_VERSION_1_4,

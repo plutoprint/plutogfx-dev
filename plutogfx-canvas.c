@@ -21,6 +21,7 @@ int plutogfx_canvas_get_reference_count(const plutogfx_canvas_t* canvas)
 void plutogfx_canvas_destroy(plutogfx_canvas_t* canvas)
 {
     if(plutogfx_destroy_reference(canvas)) {
+        plutogfx_array_destroy(&canvas->states);
         canvas->backend->destroy(canvas);
     }
 }

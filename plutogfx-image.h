@@ -3,6 +3,7 @@
 
 #include "plutogfx.h"
 #include "plutogfx-atomic.h"
+#include "plutogfx-stream.h"
 
 typedef enum {
     PLUTOGFX_COLORSPACE_UNKNOWN,
@@ -22,6 +23,9 @@ struct _plutogfx_image {
     plutogfx_destroy_func_t destroy_func;
     void* closure;
 };
+
+bool plutogfx_image_write_to_png_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output);
+bool plutogfx_image_write_to_jpeg_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality);
 
 #define PLUTOGFX_UNPACK_PIXEL(pixel, r, g, b, a) \
     do { \

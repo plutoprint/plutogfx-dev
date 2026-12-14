@@ -24,6 +24,7 @@ plutogfx_deps += dependency('libturbojpeg', required: true)
 plutogfx_deps += dependency('libpng', required: true)
 plutogfx_deps += dependency('zlib', required: true)
 plutogfx_deps += dependency('harfbuzz', required: true)
+plutogfx_deps += dependency('cairo', required: true)
 
 plutogfx_sources = [
     'plutogfx-canvas.c',
@@ -33,6 +34,7 @@ plutogfx_sources = [
     'plutogfx-font-subset.c',
     'plutogfx-font.c',
     'plutogfx-image.c',
+    'plutogfx-image-canvas.c',
     'plutogfx-matrix.c',
     'plutogfx-otsvg.c',
     'plutogfx-path.c',

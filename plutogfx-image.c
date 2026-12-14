@@ -201,7 +201,7 @@ void plutogfx_image_destroy(plutogfx_image_t* image)
     }
 }
 
-const uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image)
+uint8_t* plutogfx_image_get_pixels(const plutogfx_image_t* image)
 {
     return image->pixels;
 }
@@ -219,4 +219,80 @@ int plutogfx_image_get_height(const plutogfx_image_t* image)
 int plutogfx_image_get_stride(const plutogfx_image_t* image)
 {
     return image->stride;
+}
+
+bool plutogfx_image_write_to_png_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output)
+{
+    uint8_t* png_pixels = malloc(image->stride * image->height);
+    if(png_pixels == NULL) {
+        plutogfx_set_error_message("png error: out of memory");
+        return false;
+    }
+
+    for(int y = 0; y < image->height; y++) {
+        const uint32_t* src = (const uint32_t*)(image->pixels + y * image->stride);
+        uint32_t* dst = (uint32_t*)(png_pixels + y * image->stride);
+        for(int x = 0; x < image->width; x++) {
+            PLUTOGFX_INIT_UNPACK_PIXEL(src[x], r, g, b, a);
+            PLUTOGFX_UNPREMULTIPLY_PIXEL(r, g, b, a);
+            dst[x] = PLUTOGFX_PACK_PIXEL(r, g, b, a);
+        }
+    }
+
+    png_image png;
+    memset(&png, 0, sizeof(png));
+
+    png.version = PNG_IMAGE_VERSION;
+    png.width = image->width;
+    png.height = image->height;
+    png.format = PLUTOGFX_PNG_FORMAT_ARGB32;
+
+    png_alloc_size_t png_size = PNG_IMAGE_PNG_SIZE_MAX(png);
+    uint8_t* png_data = malloc(png_size);
+    if(png_data == NULL) {
+        plutogfx_set_error_message("png error: out of memory");
+        free(png_pixels);
+        return false;
+    }
+
+    if(!png_image_write_to_memory(&png, png_data, &png_size, 0, png_pixels, image->stride, NULL)) {
+        plutogfx_set_error_message("png error: %s", png.message);
+        free(png_data);
+        free(png_pixels);
+        return false;
+    }
+
+    plutogfx_output_stream_write(output, png_data, png_size);
+    free(png_data);
+    free(png_pixels);
+    return !output->failed;
+}
+
+bool plutogfx_image_write_to_jpeg_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality)
+{
+    if(image->jpeg_data) {
+        plutogfx_output_stream_write(output, image->jpeg_data, image->jpeg_length);
+        return !output->failed;
+    }
+
+    tjhandle tj = tjInitCompress();
+    if(tj == NULL) {
+        plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
+        return false;
+    }
+
+    unsigned char* jpeg_data = NULL;
+    unsigned long jpeg_size = 0;
+    if(tjCompress2(tj, image->pixels, image->width, image->stride, image->height, PLUTOGFX_TJPF_ARGB32,
+        &jpeg_data, &jpeg_size, TJSAMP_420, PLUTOGFX_CLAMP(quality, 1, 100), 0) == -1) {
+        plutogfx_set_error_message("jpeg error: %s", tjGetErrorStr2(tj));
+        tjFree(jpeg_data);
+        tjDestroy(tj);
+        return false;
+    }
+
+    plutogfx_output_stream_write(output, jpeg_data, jpeg_size);
+    tjFree(jpeg_data);
+    tjDestroy(tj);
+    return !output->failed;
 }
