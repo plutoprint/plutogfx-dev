@@ -22,6 +22,7 @@ endif
 
 plutogfx_deps += dependency('libturbojpeg', required: true)
 plutogfx_deps += dependency('libpng', required: true)
+plutogfx_deps += dependency('libwebp', required: true)
 plutogfx_deps += dependency('zlib', required: true)
 plutogfx_deps += dependency('harfbuzz', required: true)
 plutogfx_deps += dependency('cairo', required: true)

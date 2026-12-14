@@ -2,6 +2,7 @@
 
 #include <turbojpeg.h>
 #include <png.h>
+#include <webp/decode.h>
 
 #include <limits.h>
 #include <stdlib.h>
@@ -10,12 +11,21 @@
 #ifdef PLUTOGFX_BIG_ENDIAN
 #define PLUTOGFX_TJPF_ARGB32 TJPF_ARGB
 #define PLUTOGFX_PNG_FORMAT_ARGB32 PNG_FORMAT_ARGB
+#define PLUTOGFX_WEBP_DECODE_ARGB32 WebPDecodeARGBInto
 #else
 #define PLUTOGFX_TJPF_ARGB32 TJPF_BGRA
 #define PLUTOGFX_PNG_FORMAT_ARGB32 PNG_FORMAT_BGRA
+#define PLUTOGFX_WEBP_DECODE_ARGB32 WebPDecodeBGRAInto
 #endif
 
 #define PLUTOGFX_MAX_IMAGE_SIZE 65535
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_NO_STDIO
+#define STBI_NO_PNG
+#define STBI_NO_JPEG
+#define STBI_MAX_DIMENSIONS PLUTOGFX_MAX_IMAGE_SIZE
+#include "stb_image.h"
 
 static plutogfx_image_t* plutogfx_image_uninitialized(int width, int height)
 {
@@ -172,6 +182,87 @@ plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t le
     image->jpeg_data = malloc(length);
     image->jpeg_length = length;
     memcpy(image->jpeg_data, data, length);
+    return image;
+}
+
+plutogfx_image_t* plutogfx_image_load_from_webp(const uint8_t* data, uint32_t length)
+{
+    int width, height;
+    if(!WebPGetInfo(data, length, &width, &height)) {
+        plutogfx_set_error_message("webp error: invalid header");
+        return NULL;
+    }
+
+    plutogfx_image_t* image = plutogfx_image_uninitialized(width, height);
+    if(image == NULL)
+        return NULL;
+    if(!PLUTOGFX_WEBP_DECODE_ARGB32(data, length, image->pixels, image->stride * height, image->stride)) {
+        plutogfx_set_error_message("webp error: decode failed");
+        plutogfx_image_destroy(image);
+        return NULL;
+    }
+
+    premultiply_argb(image->pixels, width, height, image->stride);
+    return image;
+}
+
+static bool has_png_signature(const uint8_t* data, uint32_t length)
+{
+    static const uint8_t signature[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    return length >= sizeof(signature) && memcmp(data, signature, sizeof(signature)) == 0;
+}
+
+static bool has_jpeg_signature(const uint8_t* data, uint32_t length)
+{
+    static const uint8_t signature[] = {0xFF, 0xD8, 0xFF};
+    return length >= sizeof(signature) && memcmp(data, signature, sizeof(signature)) == 0;
+}
+
+static bool has_webp_signature(const uint8_t* data, uint32_t length)
+{
+    return length >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0;
+}
+
+plutogfx_image_t* plutogfx_image_load_from_data(const uint8_t* data, uint32_t length)
+{
+    if(has_png_signature(data, length))
+        return plutogfx_image_load_from_png(data, length);
+    if(has_jpeg_signature(data, length))
+        return plutogfx_image_load_from_jpeg(data, length);
+    if(has_webp_signature(data, length))
+        return plutogfx_image_load_from_webp(data, length);
+    if(length > INT_MAX) {
+        plutogfx_set_error_message("image error: data too large");
+        return NULL;
+    }
+
+    int width, height, channels;
+    stbi_uc* pixels = stbi_load_from_memory(data, length, &width, &height, &channels, STBI_rgb_alpha);
+    if(pixels == NULL) {
+        plutogfx_set_error_message("image error: %s", stbi_failure_reason());
+        return NULL;
+    }
+
+    plutogfx_image_t* image = plutogfx_image_uninitialized(width, height);
+    if(image == NULL) {
+        stbi_image_free(pixels);
+        return NULL;
+    }
+
+    for(int y = 0; y < height; y++) {
+        const uint8_t* src = pixels + y * width * 4;
+        uint32_t* dst = (uint32_t*)(image->pixels + y * image->stride);
+        for(int x = 0; x < width; x++) {
+            uint32_t r = src[x * 4 + 0];
+            uint32_t g = src[x * 4 + 1];
+            uint32_t b = src[x * 4 + 2];
+            uint32_t a = src[x * 4 + 3];
+            PLUTOGFX_PREMULTIPLY_PIXEL(r, g, b, a);
+            dst[x] = PLUTOGFX_PACK_PIXEL(r, g, b, a);
+        }
+    }
+
+    stbi_image_free(pixels);
     return image;
 }
 
