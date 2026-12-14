@@ -95,12 +95,14 @@ int plutogfx_image_canvas_get_stride(const plutogfx_canvas_t* canvas)
 bool plutogfx_image_canvas_write_to_file(const plutogfx_canvas_t* canvas,
     const char* filename, plutogfx_image_format_t format, int quality)
 {
-    return false;
+    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    return plutogfx_image_write_to_file(image_canvas->image, filename, format, quality);
 }
 
 bool plutogfx_image_canvas_write_to_stream(const plutogfx_canvas_t* canvas,
     plutogfx_stream_write_func_t write_func, void* closure,
     plutogfx_image_format_t format, int quality)
 {
-    return false;
+    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    return plutogfx_image_write_to_stream(image_canvas->image, write_func, closure, format, quality);
 }

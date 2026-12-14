@@ -421,3 +421,46 @@ bool plutogfx_image_write_to_webp_stream(const plutogfx_image_t* image, plutogfx
     WebPFree(webp_data);
     return !output->failed;
 }
+
+static bool encode_image(const plutogfx_image_t* image, plutogfx_output_stream_t* output,
+    plutogfx_image_format_t format, int quality)
+{
+    switch(format) {
+    case PLUTOGFX_IMAGE_FORMAT_PNG:
+        return plutogfx_image_write_to_png_stream(image, output);
+    case PLUTOGFX_IMAGE_FORMAT_JPEG:
+        return plutogfx_image_write_to_jpeg_stream(image, output, quality);
+    case PLUTOGFX_IMAGE_FORMAT_WEBP:
+        return plutogfx_image_write_to_webp_stream(image, output, quality);
+    }
+
+    plutogfx_set_error_message("invalid image format %d", format);
+    return false;
+}
+
+bool plutogfx_image_write_to_file(const plutogfx_image_t* image,
+    const char* filename, plutogfx_image_format_t format, int quality)
+{
+    plutogfx_output_stream_t* output = plutogfx_output_stream_create_for_file(filename);
+    if(output == NULL) {
+        return false;
+    }
+
+    bool success = encode_image(image, output, format, quality);
+    plutogfx_output_stream_destroy(output);
+    return success;
+}
+
+bool plutogfx_image_write_to_stream(const plutogfx_image_t* image,
+    plutogfx_stream_write_func_t write_func, void* closure,
+    plutogfx_image_format_t format, int quality)
+{
+    plutogfx_output_stream_t* output = plutogfx_output_stream_create(write_func, NULL, closure);
+    if(output == NULL) {
+        return false;
+    }
+
+    bool success = encode_image(image, output, format, quality);
+    plutogfx_output_stream_destroy(output);
+    return success;
+}

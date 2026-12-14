@@ -261,7 +261,7 @@ typedef enum {
 bool plutogfx_image_write_to_file(const plutogfx_image_t* image,
     const char* filename, plutogfx_image_format_t format, int quality);
 
-bool plutogfx_image_write_to_stream(const plutogfx_image_t* canvas,
+bool plutogfx_image_write_to_stream(const plutogfx_image_t* image,
     plutogfx_stream_write_func_t write_func, void* closure,
     plutogfx_image_format_t format, int quality);
 
