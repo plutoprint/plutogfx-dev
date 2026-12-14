@@ -536,22 +536,168 @@ float plutogfx_path_length(const plutogfx_path_t* path, const plutogfx_matrix_t*
         case PLUTOGFX_PATH_COMMAND_MOVE_TO:
             current_point = points[0];
             break;
+        case PLUTOGFX_PATH_COMMAND_LINE_TO:
+        case PLUTOGFX_PATH_COMMAND_CLOSE:
+            length += point_distance(&current_point, &points[0]);
+            current_point = points[0];
+            break;
         case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
             const bezier_t b = {current_point, points[0], points[1], points[2]};
             length += bezier_length(&b, 0);
             current_point = points[2];
             break;
         }
-
-        case PLUTOGFX_PATH_COMMAND_LINE_TO:
-        case PLUTOGFX_PATH_COMMAND_CLOSE:
-            length += point_distance(&current_point, &points[0]);
-            current_point = points[0];
-            break;
         }
     }
 
     return length;
+}
+
+typedef enum {
+    MEASURE_SEGMENT_LINE,
+    MEASURE_SEGMENT_CUBIC
+} measure_segment_type_t;
+
+typedef struct {
+    measure_segment_type_t type;
+    float start;
+    float length;
+    bezier_t curve;
+} measure_segment_t;
+
+PLUTOGFX_ARRAY_TYPEDEF(measure_segment_t, measure_segment_array_t);
+
+struct _plutogfx_path_measure {
+    measure_segment_array_t segments;
+    float length;
+};
+
+static void measure_add_segment(plutogfx_path_measure_t* measure, measure_segment_type_t type, const bezier_t* curve, float length)
+{
+    if(length == 0.f)
+        return;
+    measure_segment_t segment;
+    segment.type = type;
+    segment.start = measure->length;
+    segment.length = length;
+    segment.curve = *curve;
+    plutogfx_array_push(&measure->segments, segment);
+    measure->length += length;
+}
+
+static void measure_add_cubic(plutogfx_path_measure_t* measure, const bezier_t* b, int depth)
+{
+    const float chord = point_distance(&b->p0, &b->p3);
+    const float polygon = point_distance(&b->p0, &b->p1) + point_distance(&b->p1, &b->p2) + point_distance(&b->p2, &b->p3);
+    if(polygon - chord <= 0.01f * polygon || depth == 16) {
+        measure_add_segment(measure, MEASURE_SEGMENT_CUBIC, b, (2.f * chord + polygon) / 3.f);
+        return;
+    }
+
+    bezier_t first, second;
+    split_bezier(b, &first, &second);
+    measure_add_cubic(measure, &first, depth + 1);
+    measure_add_cubic(measure, &second, depth + 1);
+}
+
+plutogfx_path_measure_t* plutogfx_path_measure_create(const plutogfx_path_t* path, const plutogfx_matrix_t* matrix)
+{
+    plutogfx_path_measure_t* measure = malloc(sizeof(plutogfx_path_measure_t));
+    plutogfx_array_init(&measure->segments);
+    measure->length = 0.f;
+
+    plutogfx_path_iterator_t it;
+    plutogfx_path_iterator_init(&it, path, matrix);
+
+    plutogfx_point_t current_point = {0, 0};
+    plutogfx_point_t points[3];
+    while(plutogfx_path_iterator_has_next(&it)) {
+        switch(plutogfx_path_iterator_next(&it, points)) {
+        case PLUTOGFX_PATH_COMMAND_MOVE_TO:
+            current_point = points[0];
+            break;
+        case PLUTOGFX_PATH_COMMAND_LINE_TO:
+        case PLUTOGFX_PATH_COMMAND_CLOSE: {
+            const bezier_t line = {current_point, current_point, points[0], points[0]};
+            measure_add_segment(measure, MEASURE_SEGMENT_LINE, &line, point_distance(&current_point, &points[0]));
+            current_point = points[0];
+            break;
+        }
+
+        case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
+            const bezier_t b = {current_point, points[0], points[1], points[2]};
+            measure_add_cubic(measure, &b, 0);
+            current_point = points[2];
+            break;
+        }
+        }
+    }
+
+    return measure;
+}
+
+void plutogfx_path_measure_destroy(plutogfx_path_measure_t* measure)
+{
+    if(measure == NULL)
+        return;
+    plutogfx_array_destroy(&measure->segments);
+    free(measure);
+}
+
+float plutogfx_path_measure_get_length(const plutogfx_path_measure_t* measure)
+{
+    return measure->length;
+}
+
+static float cubic_derivative(float a, float b, float c, float d, float t)
+{
+    const float u = 1.f - t;
+    return (3.f * u * u * (b - a))
+        + (6.f * u * t * (c - b))
+        + (3.f * t * t * (d - c));
+}
+
+bool plutogfx_path_measure_get_point(const plutogfx_path_measure_t* measure, float distance,
+    plutogfx_point_t* point, float* angle)
+{
+    const measure_segment_array_t* segments = &measure->segments;
+    if(segments->size == 0 || distance < 0.f || distance > measure->length)
+        return false;
+    int low = 0;
+    int high = segments->size - 1;
+    while(low < high) {
+        const int middle = (low + high) / 2;
+        const measure_segment_t* segment = &segments->data[middle];
+        if(distance > segment->start + segment->length) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+
+    const measure_segment_t* segment = &segments->data[low];
+    const float t = plutogfx_minf((distance - segment->start) / segment->length, 1.f);
+    const bezier_t* b = &segment->curve;
+    float dx, dy;
+    if(segment->type == MEASURE_SEGMENT_LINE) {
+        point->x = b->p0.x + (b->p3.x - b->p0.x) * t;
+        point->y = b->p0.y + (b->p3.y - b->p0.y) * t;
+        dx = b->p3.x - b->p0.x;
+        dy = b->p3.y - b->p0.y;
+    } else {
+        point->x = cubic_value(b->p0.x, b->p1.x, b->p2.x, b->p3.x, t);
+        point->y = cubic_value(b->p0.y, b->p1.y, b->p2.y, b->p3.y, t);
+        dx = cubic_derivative(b->p0.x, b->p1.x, b->p2.x, b->p3.x, t);
+        dy = cubic_derivative(b->p0.y, b->p1.y, b->p2.y, b->p3.y, t);
+        if(dx == 0.f && dy == 0.f) {
+            dx = b->p3.x - b->p0.x;
+            dy = b->p3.y - b->p0.y;
+        }
+    }
+
+    if(angle)
+        *angle = atan2f(dy, dx);
+    return true;
 }
 
 static inline bool parse_arc_flag(const char** begin, const char* end, bool* flag)
