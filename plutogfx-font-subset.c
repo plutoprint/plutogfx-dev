@@ -536,7 +536,7 @@ static void tt_generate_font(const plutogfx_unscaled_font_t* unscaled, const uin
 
     assert(advances->size == 0);
     plutogfx_array_reserve(advances, num_glyphs);
-    plutogfx_array_reserve(&offsets, num_glyphs);
+    plutogfx_array_reserve(&offsets, num_glyphs + 1);
 
     hb_draw_funcs_t* funcs = tt_get_draw_funcs();
     for(int i = 0; i < num_glyphs; i++) {
