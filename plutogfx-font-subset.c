@@ -439,7 +439,13 @@ static uint32_t tt_checksum(const uint8_t* data, int length)
 
 static void tt_put_sfnt(plutogfx_byte_array_t* sfnt, const tt_table_t* tables, int num_tables)
 {
+    const int directory_size = 12 + 16 * num_tables;
+
     assert(sfnt->size == 0);
+    int capacity = directory_size;
+    for(int i = 0; i < num_tables; i++)
+        capacity += (tables[i].data.size + 3) & ~3;
+    plutogfx_array_reserve(sfnt, capacity);
 
     int entry_selector = 0;
     while((2 << entry_selector) <= num_tables)
@@ -451,7 +457,7 @@ static void tt_put_sfnt(plutogfx_byte_array_t* sfnt, const tt_table_t* tables, i
     put_u16(sfnt, entry_selector);
     put_u16(sfnt, num_tables * 16 - search_range);
 
-    int offset = 12 + 16 * num_tables;
+    int offset = directory_size;
     int head_offset = 0;
     for(int i = 0; i < num_tables; i++) {
         const tt_table_t* table = &tables[i];
@@ -527,6 +533,10 @@ static void tt_generate_font(const plutogfx_unscaled_font_t* unscaled, const uin
 
     plutogfx_int_array_t offsets;
     plutogfx_array_init(&offsets);
+
+    assert(advances->size == 0);
+    plutogfx_array_reserve(advances, num_glyphs);
+    plutogfx_array_reserve(&offsets, num_glyphs);
 
     hb_draw_funcs_t* funcs = tt_get_draw_funcs();
     for(int i = 0; i < num_glyphs; i++) {
