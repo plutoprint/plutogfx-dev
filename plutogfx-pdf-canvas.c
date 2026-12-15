@@ -932,7 +932,7 @@ typedef struct {
 } gradient_domain_t;
 
 static gradient_domain_t gradient_shading_domain(const plutogfx_gradient_shader_t* gradient,
-    const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
+    const plutogfx_rect_t* extents, const plutogfx_matrix_t* matrix)
 {
     if(gradient->spread_method == PLUTOGFX_SPREAD_METHOD_PAD) {
         return (gradient_domain_t){0, 1};
@@ -1061,27 +1061,26 @@ static bool gradient_has_alpha(const plutogfx_gradient_shader_t* gradient)
     return false;
 }
 
-static plutogfx_matrix_t pdf_canvas_pattern_matrix(const plutogfx_pdf_canvas_t* canvas,
-    const plutogfx_matrix_t* device_matrix)
+static void pdf_canvas_compute_pattern_matrices(const plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
+    const plutogfx_matrix_t* local_matrix, plutogfx_matrix_t* device_matrix, plutogfx_matrix_t* pattern_matrix)
 {
-    if(canvas->target != canvas->page)
-        return *device_matrix;
-    plutogfx_matrix_t pattern_matrix;
-    plutogfx_matrix_multiply(&pattern_matrix, device_matrix, &canvas->page_matrix);
-    return pattern_matrix;
+    plutogfx_matrix_multiply(device_matrix, local_matrix, &state->matrix);
+    if(canvas->target == canvas->page) {
+        plutogfx_matrix_multiply(pattern_matrix, device_matrix, &canvas->page_matrix);
+    } else {
+        *pattern_matrix = *device_matrix;
+    }
 }
 
 static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
     const plutogfx_gradient_shader_t* gradient, float opacity, plutogfx_blend_mode_t blend_mode, bool stroke)
 {
-    plutogfx_matrix_t device_matrix;
-    plutogfx_matrix_multiply(&device_matrix, &gradient->matrix, &state->matrix);
+    plutogfx_matrix_t device_matrix, pattern_matrix;
+    pdf_canvas_compute_pattern_matrices(canvas, state, &gradient->matrix, &device_matrix, &pattern_matrix);
 
-    const gradient_domain_t domain = gradient_shading_domain(gradient, &device_matrix, &state->extents);
+    const gradient_domain_t domain = gradient_shading_domain(gradient, &state->extents, &device_matrix);
 
-    const plutogfx_matrix_t pattern_matrix = pdf_canvas_pattern_matrix(canvas, &device_matrix);
     const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, &domain, PDF_GRADIENT_CHANNEL_COLOR, &pattern_matrix);
-
     plutogfx_array_push(&canvas->target->resources.patterns, pattern);
     plutogfx_output_stream_printf(canvas->target->stream,
                                   stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n",
@@ -1253,8 +1252,8 @@ static void image_pattern_steps(const plutogfx_rect_t* extents, const plutogfx_m
 static void pdf_canvas_set_image_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_canvas_state_t* state,
     const plutogfx_image_shader_t* shader, float opacity, plutogfx_blend_mode_t blend_mode, bool stroke)
 {
-    plutogfx_matrix_t device_matrix;
-    plutogfx_matrix_multiply(&device_matrix, &shader->matrix, &state->matrix);
+    plutogfx_matrix_t device_matrix, pattern_matrix;
+    pdf_canvas_compute_pattern_matrices(canvas, state, &shader->matrix, &device_matrix, &pattern_matrix);
 
     const int width = plutogfx_image_get_width(shader->image);
     const int height = plutogfx_image_get_height(shader->image);
@@ -1264,8 +1263,6 @@ static void pdf_canvas_set_image_paint(plutogfx_pdf_canvas_t* canvas, const plut
     if(shader->tile_mode == PLUTOGFX_TILE_MODE_NONE) {
         image_pattern_steps(&state->extents, &device_matrix, width, height, &xstep, &ystep);
     }
-
-    const plutogfx_matrix_t pattern_matrix = pdf_canvas_pattern_matrix(canvas, &device_matrix);
 
     const int image = pdf_canvas_add_image_object(canvas, shader->image);
 
