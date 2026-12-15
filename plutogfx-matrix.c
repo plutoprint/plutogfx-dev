@@ -118,33 +118,28 @@ void plutogfx_matrix_map_points(const plutogfx_matrix_t* matrix,
 void plutogfx_matrix_map_rect(const plutogfx_matrix_t* matrix,
     const plutogfx_rect_t* src, plutogfx_rect_t* dst)
 {
-    plutogfx_point_t p[4];
-    p[0].x = src->x;
-    p[0].y = src->y;
-    p[1].x = src->x + src->w;
-    p[1].y = src->y;
-    p[2].x = src->x + src->w;
-    p[2].y = src->y + src->h;
-    p[3].x = src->x;
-    p[3].y = src->y + src->h;
-    plutogfx_matrix_map_points(matrix, p, p, 4);
+    plutogfx_point_t points[4] = {
+        {src->x, src->y},
+        {src->x + src->w, src->y},
+        {src->x + src->w, src->y + src->h},
+        {src->x, src->y + src->h}
+    };
 
-    float l = p[0].x;
-    float t = p[0].y;
-    float r = p[0].x;
-    float b = p[0].y;
+    plutogfx_matrix_map_points(matrix, points, points, 4);
+
+    float l = points[0].x;
+    float t = points[0].y;
+    float r = points[0].x;
+    float b = points[0].y;
 
     for(int i = 1; i < 4; i++) {
-        if(p[i].x < l) l = p[i].x;
-        if(p[i].x > r) r = p[i].x;
-        if(p[i].y < t) t = p[i].y;
-        if(p[i].y > b) b = p[i].y;
+        l = plutogfx_minf(l, points[i].x);
+        t = plutogfx_minf(t, points[i].y);
+        r = plutogfx_maxf(r, points[i].x);
+        b = plutogfx_maxf(b, points[i].y);
     }
 
-    dst->x = l;
-    dst->y = t;
-    dst->w = r - l;
-    dst->h = b - t;
+    plutogfx_rect_init_extents(dst, l, t, r, b);
 }
 
 static int parse_matrix_parameters(const char** begin, const char* end,

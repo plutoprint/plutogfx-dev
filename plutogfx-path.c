@@ -481,10 +481,7 @@ void plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t*
         }
     }
 
-    extents->x = bounds.x1;
-    extents->y = bounds.y1;
-    extents->w = bounds.x2 - bounds.x1;
-    extents->h = bounds.y2 - bounds.y1;
+    plutogfx_rect_init_extents(extents, bounds.x1, bounds.y1, bounds.x2, bounds.y2);
 }
 
 static float point_distance(const plutogfx_point_t* a, const plutogfx_point_t* b)
