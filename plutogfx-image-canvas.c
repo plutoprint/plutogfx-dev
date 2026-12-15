@@ -13,6 +13,7 @@ static void image_canvas_destroy(void* closure)
 {
     plutogfx_image_canvas_t* canvas = closure;
     cairo_destroy(canvas->context);
+    plutogfx_image_destroy(canvas->image);
     free(canvas);
 }
 
@@ -48,8 +49,8 @@ plutogfx_canvas_t* plutogfx_image_canvas_create(int width, int height)
     }
 
     cairo_t* context = cairo_create(surface);
+    cairo_surface_destroy(surface);
     if(check_cairo_status(cairo_status(context))) {
-        cairo_surface_destroy(surface);
         plutogfx_image_destroy(image);
         return NULL;
     }
@@ -62,6 +63,8 @@ plutogfx_canvas_t* plutogfx_image_canvas_create(int width, int height)
 
     plutogfx_image_canvas_t* canvas = malloc(sizeof(plutogfx_image_canvas_t));
     plutogfx_canvas_init(&canvas->base, PLUTOGFX_CANVAS_TYPE_IMAGE, &image_canvas_backend);
+    canvas->image = image;
+    canvas->context = context;
 
     plutogfx_rect_t extents = PLUTOGFX_MAKE_RECT(0, 0, width, height);
     plutogfx_canvas_set_state(&canvas->base, &PLUTOGFX_IDENTITY_MATRIX, &extents);
