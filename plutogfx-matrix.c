@@ -78,12 +78,12 @@ void plutogfx_matrix_multiply(plutogfx_matrix_t* matrix,
     plutogfx_matrix_init(matrix, a, b, c, d, e, f);
 }
 
-bool plutogfx_matrix_invert(const plutogfx_matrix_t* matrix, plutogfx_matrix_t* inverse)
+void plutogfx_matrix_invert(const plutogfx_matrix_t* matrix, plutogfx_matrix_t* inverse)
 {
     float det = (matrix->a * matrix->d - matrix->b * matrix->c);
-    if(!isnormal(det))
-        return false;
-    if(inverse) {
+    if(!isnormal(det)) {
+        plutogfx_matrix_init_identity(inverse);
+    } else {
         float inv_det = 1.f / det;
         float a = matrix->a * inv_det;
         float b = matrix->b * inv_det;
@@ -93,8 +93,6 @@ bool plutogfx_matrix_invert(const plutogfx_matrix_t* matrix, plutogfx_matrix_t* 
         float f = (matrix->b * matrix->e - matrix->a * matrix->f) * inv_det;
         plutogfx_matrix_init(inverse, d, -b, -c, a, e, f);
     }
-
-    return true;
 }
 
 void plutogfx_matrix_map(const plutogfx_matrix_t* matrix, float x, float y, float* xx, float* yy)

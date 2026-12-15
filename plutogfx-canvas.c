@@ -169,9 +169,9 @@ void plutogfx_canvas_clip_rect(plutogfx_canvas_t* canvas, const plutogfx_rect_t*
 
     plutogfx_rect_t extents;
     plutogfx_matrix_map_rect(&state->matrix, rect, &extents);
-    if(plutogfx_rect_intersect(&state->extents, &state->extents, &extents)) {
-        canvas->backend->clip_rect(canvas, state, rect);
-    }
+    plutogfx_rect_intersect(&state->extents, &state->extents, &extents);
+
+    canvas->backend->clip_rect(canvas, state, rect);
 }
 
 void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t* path, plutogfx_fill_rule_t clip_rule)
@@ -180,9 +180,9 @@ void plutogfx_canvas_clip_path(plutogfx_canvas_t* canvas, const plutogfx_path_t*
 
     plutogfx_rect_t extents;
     plutogfx_path_extents(path, &state->matrix, &extents, true);
-    if(plutogfx_rect_intersect(&state->extents, &state->extents, &extents)) {
-        canvas->backend->clip_path(canvas, state, path, clip_rule);
-    }
+    plutogfx_rect_intersect(&state->extents, &state->extents, &extents);
+
+    canvas->backend->clip_path(canvas, state, path, clip_rule);
 }
 
 void plutogfx_canvas_draw_rect(plutogfx_canvas_t* canvas, const plutogfx_rect_t* rect,

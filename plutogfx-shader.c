@@ -51,7 +51,7 @@ plutogfx_shader_t* plutogfx_shader_create_linear_gradient(float x1, float y1, fl
     const plutogfx_gradient_stop_t* stops, int nstops,
     plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix)
 {
-    if(nstops <= 0 || !plutogfx_matrix_invert(matrix, NULL))
+    if(nstops <= 0)
         return NULL;
     if(nstops == 1 || (x1 == x2 && y1 == y2)) {
         return plutogfx_shader_create_color(&stops[nstops - 1].color);
@@ -70,7 +70,7 @@ plutogfx_shader_t* plutogfx_shader_create_radial_gradient(float cx, float cy, fl
     const plutogfx_gradient_stop_t* stops, int nstops,
     plutogfx_spread_method_t spread_method, const plutogfx_matrix_t* matrix)
 {
-    if(nstops <= 0 || !plutogfx_matrix_invert(matrix, NULL))
+    if(nstops <= 0)
         return NULL;
     if(nstops == 1 || r <= 0.f) {
         return plutogfx_shader_create_color(&stops[nstops - 1].color);

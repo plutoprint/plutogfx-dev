@@ -259,11 +259,13 @@ static void fill_clip(plutogfx_color_glyph_t* color_glyph, const plutogfx_paint_
 {
     plutogfx_matrix_t matrix;
     plutogfx_canvas_get_matrix(color_glyph->canvas, &matrix);
-    if(!plutogfx_matrix_invert(&matrix, &matrix))
-        return;
+
+    plutogfx_matrix_t inverse;
+    plutogfx_matrix_invert(&matrix, &inverse);
+
     plutogfx_rect_t rect;
     plutogfx_canvas_get_clip_extents(color_glyph->canvas, &rect);
-    plutogfx_matrix_map_rect(&matrix, &rect, &rect);
+    plutogfx_matrix_map_rect(&inverse, &rect, &rect);
     plutogfx_canvas_draw_rect(color_glyph->canvas, &rect, NULL, paint);
 }
 

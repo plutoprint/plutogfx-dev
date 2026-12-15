@@ -939,8 +939,7 @@ static gradient_domain_t gradient_shading_domain(const plutogfx_gradient_shader_
     }
 
     plutogfx_matrix_t inverse;
-    if(!plutogfx_matrix_invert(matrix, &inverse))
-        return (gradient_domain_t){0, 1};
+    plutogfx_matrix_invert(matrix, &inverse);
     const plutogfx_point_t corners[4] = {
         {extents->x, extents->y},
         {extents->x + extents->w, extents->y},
@@ -1222,12 +1221,7 @@ static void image_pattern_steps(const plutogfx_rect_t* extents, const plutogfx_m
     float width, float height, float* xstep, float* ystep)
 {
     plutogfx_matrix_t inverse;
-    if(!plutogfx_matrix_invert(matrix, &inverse)) {
-        *xstep = width;
-        *ystep = height;
-        return;
-    }
-
+    plutogfx_matrix_invert(matrix, &inverse);
     const plutogfx_point_t corners[4] = {
         {extents->x, extents->y},
         {extents->x + extents->w, extents->y},

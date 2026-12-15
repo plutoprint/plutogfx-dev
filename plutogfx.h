@@ -135,7 +135,7 @@ void plutogfx_rect_init_empty(plutogfx_rect_t* rect);
 void plutogfx_rect_init_size(plutogfx_rect_t* rect, float w, float h);
 void plutogfx_rect_init_extents(plutogfx_rect_t* rect, float l, float t, float r, float b);
 
-bool plutogfx_rect_intersect(plutogfx_rect_t* rect,
+void plutogfx_rect_intersect(plutogfx_rect_t* rect,
     const plutogfx_rect_t* left, const plutogfx_rect_t* right);
 void plutogfx_rect_unite(plutogfx_rect_t* rect,
     const plutogfx_rect_t* left, const plutogfx_rect_t* right);
@@ -167,7 +167,7 @@ void plutogfx_matrix_rotate(plutogfx_matrix_t* matrix, float angle);
 void plutogfx_matrix_shear(plutogfx_matrix_t* matrix, float shx, float shy);
 void plutogfx_matrix_multiply(plutogfx_matrix_t* matrix,
     const plutogfx_matrix_t* left, const plutogfx_matrix_t* right);
-bool plutogfx_matrix_invert(const plutogfx_matrix_t* matrix, plutogfx_matrix_t* inverse);
+void plutogfx_matrix_invert(const plutogfx_matrix_t* matrix, plutogfx_matrix_t* inverse);
 void plutogfx_matrix_map(const plutogfx_matrix_t* matrix, float x, float y, float* xx, float* yy);
 void plutogfx_matrix_map_point(const plutogfx_matrix_t* matrix,
     const plutogfx_point_t* src, plutogfx_point_t* dst);
