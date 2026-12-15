@@ -136,7 +136,7 @@ static void convert_cmyk_to_argb(uint8_t* pixels, int width, int height, int str
     }
 }
 
-static plutogfx_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
+plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t length)
 {
     tjhandle tj = tjInitDecompress();
     if(tj == NULL) {
@@ -168,21 +168,11 @@ static plutogfx_image_t* decode_jpeg(const uint8_t* data, uint32_t length)
 
     if(cmyk)
         convert_cmyk_to_argb(image->pixels, width, height, image->stride);
+    image->jpeg_data = malloc(length);
+    memcpy(image->jpeg_data, data, length);
+    image->jpeg_length = length;
     image->jpeg_colorspace = to_plutogfx_colorspace(colorspace);
     tjDestroy(tj);
-    return image;
-}
-
-plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t length)
-{
-    plutogfx_image_t* image = decode_jpeg(data, length);
-    if(image == NULL) {
-        return NULL;
-    }
-
-    image->jpeg_data = malloc(length);
-    image->jpeg_length = length;
-    memcpy(image->jpeg_data, data, length);
     return image;
 }
 
@@ -355,7 +345,7 @@ bool plutogfx_image_write_to_png_stream(const plutogfx_image_t* image, plutogfx_
 
 bool plutogfx_image_write_to_jpeg_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality)
 {
-    if(image->jpeg_data) {
+    if(image->jpeg_data && quality >= 100) {
         plutogfx_output_stream_write(output, image->jpeg_data, image->jpeg_length);
         return !output->failed;
     }
