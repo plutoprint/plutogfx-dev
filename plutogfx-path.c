@@ -458,21 +458,26 @@ void plutogfx_path_extents(const plutogfx_path_t* path, const plutogfx_matrix_t*
             is_first_point = false;
         }
 
-        if(command == PLUTOGFX_PATH_COMMAND_CUBIC_TO) {
-            if(tight) {
-                extend_bounds(&bounds, &points[2]);
-                cubic_axis_bounds(current_point.x, points[0].x, points[1].x, points[2].x, &bounds.x1, &bounds.x2);
-                cubic_axis_bounds(current_point.y, points[0].y, points[1].y, points[2].y, &bounds.y1, &bounds.y2);
-            } else {
-                for(int i = 0; i < 3; i++) {
-                    extend_bounds(&bounds, &points[i]);
+        switch(command) {
+            case PLUTOGFX_PATH_COMMAND_MOVE_TO:
+            case PLUTOGFX_PATH_COMMAND_LINE_TO:
+            case PLUTOGFX_PATH_COMMAND_CLOSE:
+                extend_bounds(&bounds, &points[0]);
+                current_point = points[0];
+                break;
+            case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
+                if(tight) {
+                    cubic_axis_bounds(current_point.x, points[0].x, points[1].x, points[2].x, &bounds.x1, &bounds.x2);
+                    cubic_axis_bounds(current_point.y, points[0].y, points[1].y, points[2].y, &bounds.y1, &bounds.y2);
+                } else {
+                    extend_bounds(&bounds, &points[0]);
+                    extend_bounds(&bounds, &points[1]);
                 }
-            }
 
-            current_point = points[2];
-        } else {
-            extend_bounds(&bounds, &points[0]);
-            current_point = points[0];
+                extend_bounds(&bounds, &points[2]);
+                current_point = points[2];
+                break;
+            }
         }
     }
 
@@ -533,20 +538,20 @@ float plutogfx_path_length(const plutogfx_path_t* path, const plutogfx_matrix_t*
     plutogfx_point_t points[3];
     while(plutogfx_path_iterator_has_next(&it)) {
         switch(plutogfx_path_iterator_next(&it, points)) {
-        case PLUTOGFX_PATH_COMMAND_MOVE_TO:
-            current_point = points[0];
-            break;
-        case PLUTOGFX_PATH_COMMAND_LINE_TO:
-        case PLUTOGFX_PATH_COMMAND_CLOSE:
-            length += point_distance(&current_point, &points[0]);
-            current_point = points[0];
-            break;
-        case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
-            const bezier_t b = {current_point, points[0], points[1], points[2]};
-            length += bezier_length(&b, 0);
-            current_point = points[2];
-            break;
-        }
+            case PLUTOGFX_PATH_COMMAND_MOVE_TO:
+                current_point = points[0];
+                break;
+            case PLUTOGFX_PATH_COMMAND_LINE_TO:
+            case PLUTOGFX_PATH_COMMAND_CLOSE:
+                length += point_distance(&current_point, &points[0]);
+                current_point = points[0];
+                break;
+            case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
+                const bezier_t b = {current_point, points[0], points[1], points[2]};
+                length += bezier_length(&b, 0);
+                current_point = points[2];
+                break;
+            }
         }
     }
 
@@ -620,23 +625,23 @@ plutogfx_path_measure_t* plutogfx_path_measure_create(const plutogfx_path_t* pat
     plutogfx_point_t points[3];
     while(plutogfx_path_iterator_has_next(&it)) {
         switch(plutogfx_path_iterator_next(&it, points)) {
-        case PLUTOGFX_PATH_COMMAND_MOVE_TO:
-            current_point = points[0];
-            break;
-        case PLUTOGFX_PATH_COMMAND_LINE_TO:
-        case PLUTOGFX_PATH_COMMAND_CLOSE: {
-            const bezier_t line = line_bezier(&current_point, &points[0]);
-            measure_add_segment(measure, &line, point_distance(&current_point, &points[0]));
-            current_point = points[0];
-            break;
-        }
+            case PLUTOGFX_PATH_COMMAND_MOVE_TO:
+                current_point = points[0];
+                break;
+            case PLUTOGFX_PATH_COMMAND_LINE_TO:
+            case PLUTOGFX_PATH_COMMAND_CLOSE: {
+                const bezier_t line = line_bezier(&current_point, &points[0]);
+                measure_add_segment(measure, &line, point_distance(&current_point, &points[0]));
+                current_point = points[0];
+                break;
+            }
 
-        case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
-            const bezier_t b = {current_point, points[0], points[1], points[2]};
-            measure_add_cubic(measure, &b, 0);
-            current_point = points[2];
-            break;
-        }
+            case PLUTOGFX_PATH_COMMAND_CUBIC_TO: {
+                const bezier_t b = {current_point, points[0], points[1], points[2]};
+                measure_add_cubic(measure, &b, 0);
+                current_point = points[2];
+                break;
+            }
         }
     }
 

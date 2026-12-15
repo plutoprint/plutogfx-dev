@@ -108,7 +108,7 @@ plutogfx_image_t* plutogfx_image_load_from_png(const uint8_t* data, uint32_t len
     return image;
 }
 
-static plutogfx_colorspace_t to_plutogfx_colorspace(int colorspace)
+static plutogfx_colorspace_t resolve_colorspace(int colorspace)
 {
     switch(colorspace) {
     case TJCS_GRAY:
@@ -171,7 +171,7 @@ plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t le
     image->jpeg_data = malloc(length);
     memcpy(image->jpeg_data, data, length);
     image->jpeg_length = length;
-    image->jpeg_colorspace = to_plutogfx_colorspace(colorspace);
+    image->jpeg_colorspace = resolve_colorspace(colorspace);
     tjDestroy(tj);
     return image;
 }
