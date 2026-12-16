@@ -1461,9 +1461,10 @@ static void pdf_canvas_write_glyph_run(plutogfx_pdf_canvas_t* canvas, const plut
     const plutogfx_glyph_t* glyphs = glyph_run->glyphs;
     const float size = plutogfx_font_get_size(glyph_run->font);
     const float slant = plutogfx_font_get_slant(glyph_run->font);
-    pdf_text_pen_t pen = {0.f, 0.f, false};
 
+    pdf_text_pen_t pen = {0.f, 0.f, false};
     int pending = 0;
+
     plutogfx_cluster_iterator_t iterator;
     plutogfx_cluster_iterator_init(&iterator, glyph_run);
     while(plutogfx_cluster_iterator_has_next(&iterator)) {
@@ -1634,11 +1635,11 @@ static void pdf_canvas_add_link(void* closure, const plutogfx_canvas_state_t* st
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->target == NULL)
         return;
-    plutogfx_matrix_t link_matrix;
-    plutogfx_matrix_multiply(&link_matrix, &state->matrix, &canvas->page_matrix);
+    plutogfx_matrix_t matrix;
+    plutogfx_matrix_multiply(&matrix, &state->matrix, &canvas->page_matrix);
 
     plutogfx_rect_t rect;
-    plutogfx_matrix_map_rect(&link_matrix, extents, &rect);
+    plutogfx_matrix_map_rect(&matrix, extents, &rect);
 
     int annotation = pdf_canvas_begin_object(canvas, -1);
     plutogfx_output_stream_printf(canvas->output, "<<\n/Type /Annot\n/Subtype /Link\n");
@@ -1672,9 +1673,9 @@ static void pdf_canvas_add_dest(void* closure, const plutogfx_canvas_state_t* st
     named_dest->anchor_name = strdup(name);
     named_dest->page_object = plutogfx_array_back(&canvas->page_objects);
 
-    plutogfx_matrix_t dest_matrix;
-    plutogfx_matrix_multiply(&dest_matrix, &state->matrix, &canvas->page_matrix);
-    plutogfx_matrix_map_point(&dest_matrix, location, &named_dest->location);
+    plutogfx_matrix_t matrix;
+    plutogfx_matrix_multiply(&matrix, &state->matrix, &canvas->page_matrix);
+    plutogfx_matrix_map_point(&matrix, location, &named_dest->location);
     canvas->named_dests.size += 1;
 }
 
