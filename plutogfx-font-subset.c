@@ -329,10 +329,10 @@ static void tt_put_glyph(plutogfx_byte_array_t* glyf, const tt_outline_t* outlin
     info->x_min = info->x_max = points[0].x;
     info->y_min = info->y_max = points[0].y;
     for(int i = 1; i < num_points; i++) {
-        info->x_min = points[i].x < info->x_min ? points[i].x : info->x_min;
-        info->y_min = points[i].y < info->y_min ? points[i].y : info->y_min;
-        info->x_max = points[i].x > info->x_max ? points[i].x : info->x_max;
-        info->y_max = points[i].y > info->y_max ? points[i].y : info->y_max;
+        info->x_min = PLUTOGFX_MIN(info->x_min, points[i].x);
+        info->y_min = PLUTOGFX_MIN(info->y_min, points[i].y);
+        info->x_max = PLUTOGFX_MAX(info->x_max, points[i].x);
+        info->y_max = PLUTOGFX_MAX(info->y_max, points[i].y);
     }
 
     info->num_points = num_points;
@@ -554,12 +554,14 @@ static void tt_generate_font(const plutogfx_unscaled_font_t* unscaled, const uin
         tt_put_glyph(glyf, &outline, &glyph_info);
 
         const int advance = plutogfx_unscaled_font_get_glyph_advance(unscaled, glyph);
-        plutogfx_array_push(advances, advance);
         const int lsb = glyph_info.num_points ? glyph_info.x_min : 0;
+        const int rsb = advance - glyph_info.x_max;
+
+        plutogfx_array_push(advances, advance);
         put_u16(hmtx, advance);
         put_i16(hmtx, lsb);
 
-        advance_max = advance > advance_max ? advance : advance_max;
+        advance_max = PLUTOGFX_MAX(advance_max, advance);
         if(glyph_info.num_points == 0)
             continue;
         if(!has_bounds) {
@@ -568,20 +570,21 @@ static void tt_generate_font(const plutogfx_unscaled_font_t* unscaled, const uin
             x_max = glyph_info.x_max;
             y_max = glyph_info.y_max;
             min_lsb = lsb;
-            min_rsb = advance - glyph_info.x_max;
+            min_rsb = rsb;
             max_extent = glyph_info.x_max;
             has_bounds = true;
+        } else {
+            x_min = PLUTOGFX_MIN(x_min, glyph_info.x_min);
+            y_min = PLUTOGFX_MIN(y_min, glyph_info.y_min);
+            x_max = PLUTOGFX_MAX(x_max, glyph_info.x_max);
+            y_max = PLUTOGFX_MAX(y_max, glyph_info.y_max);
+            min_lsb = PLUTOGFX_MIN(min_lsb, lsb);
+            min_rsb = PLUTOGFX_MIN(min_rsb, rsb);
+            max_extent = PLUTOGFX_MAX(max_extent, glyph_info.x_max);
         }
 
-        x_min = glyph_info.x_min < x_min ? glyph_info.x_min : x_min;
-        y_min = glyph_info.y_min < y_min ? glyph_info.y_min : y_min;
-        x_max = glyph_info.x_max > x_max ? glyph_info.x_max : x_max;
-        y_max = glyph_info.y_max > y_max ? glyph_info.y_max : y_max;
-        min_lsb = lsb < min_lsb ? lsb : min_lsb;
-        min_rsb = advance - glyph_info.x_max < min_rsb ? advance - glyph_info.x_max : min_rsb;
-        max_extent = glyph_info.x_max > max_extent ? glyph_info.x_max : max_extent;
-        max_points = glyph_info.num_points > max_points ? glyph_info.num_points : max_points;
-        max_contours = glyph_info.num_contours > max_contours ? glyph_info.num_contours : max_contours;
+        max_points = PLUTOGFX_MAX(max_points, glyph_info.num_points);
+        max_contours = PLUTOGFX_MAX(max_contours, glyph_info.num_contours);
     }
 
     plutogfx_array_push(&offsets, glyf->size);

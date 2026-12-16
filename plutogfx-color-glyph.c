@@ -388,6 +388,13 @@ static hb_color_t interpolate_color(hb_color_t c0, hb_color_t c1, float t)
                     a < 255.f ? (unsigned int)(a + 0.5f) : 255);
 }
 
+static uint8_t channel_diff(uint32_t c1, uint32_t c2, int shift)
+{
+    int a = (c1 >> shift) & 0xFF;
+    int b = (c2 >> shift) & 0xFF;
+    return (uint8_t)(a > b ? a - b : b - a);
+}
+
 static hb_color_stop_t* premultiply_color_stops(hb_color_stop_t* stops, unsigned int* count)
 {
     unsigned int length = *count;
@@ -428,9 +435,9 @@ static hb_color_stop_t* premultiply_color_stops(hb_color_stop_t* stops, unsigned
             continue;
         unsigned int dc = 0;
         for(int shift = 8; shift <= 24; shift += 8) {
-            int d = (int)((stop->color >> shift) & 0xFF) - (int)((next->color >> shift) & 0xFF);
-            if(dc < (unsigned int)abs(d)) {
-                dc = abs(d);
+            uint8_t diff = channel_diff(stop->color, next->color, shift);
+            if(diff > dc) {
+                dc = diff;
             }
         }
 
