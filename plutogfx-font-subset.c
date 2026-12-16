@@ -1,6 +1,5 @@
 #include "plutogfx-font-subset.h"
 #include "plutogfx-font.h"
-#include "plutogfx-atomic.h"
 
 #include <hb-ot.h>
 

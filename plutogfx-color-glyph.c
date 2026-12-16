@@ -1,7 +1,5 @@
 #include "plutogfx-color-glyph.h"
-#include "plutogfx-image.h"
 #include "plutogfx-otsvg.h"
-#include "plutogfx-atomic.h"
 
 #include <hb-ot.h>
 #include <zlib.h>

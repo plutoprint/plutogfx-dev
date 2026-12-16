@@ -24,10 +24,6 @@ struct _plutogfx_image {
 
 plutogfx_image_t* plutogfx_image_create(int width, int height);
 
-plutogfx_image_t* plutogfx_image_load_from_png(const uint8_t* data, uint32_t length);
-plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t length);
-plutogfx_image_t* plutogfx_image_load_from_webp(const uint8_t* data, uint32_t length);
-
 bool plutogfx_image_write_to_png_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output);
 bool plutogfx_image_write_to_jpeg_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality);
 bool plutogfx_image_write_to_webp_stream(const plutogfx_image_t* image, plutogfx_output_stream_t* output, int quality);

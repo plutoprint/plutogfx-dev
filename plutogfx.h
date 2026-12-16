@@ -250,6 +250,9 @@ bool plutogfx_path_parse(plutogfx_path_t* path, const char* data, int length);
 
 typedef struct _plutogfx_image plutogfx_image_t;
 
+plutogfx_image_t* plutogfx_image_load_from_png(const uint8_t* data, uint32_t length);
+plutogfx_image_t* plutogfx_image_load_from_jpeg(const uint8_t* data, uint32_t length);
+plutogfx_image_t* plutogfx_image_load_from_webp(const uint8_t* data, uint32_t length);
 plutogfx_image_t* plutogfx_image_load_from_data(const uint8_t* data, uint32_t length);
 
 typedef enum {

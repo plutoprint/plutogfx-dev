@@ -2280,9 +2280,14 @@ static plutogfx_image_t* load_image(const element_t* element)
         return NULL;
     const char* it = value->data;
     const char* end = it + value->length;
-    if(!skip_string(&it, end, "data:image/png")
-        && !skip_string(&it, end, "data:image/jpg")
-        && !skip_string(&it, end, "data:image/jpeg")) {
+
+    plutogfx_image_t* (*load_func)(const uint8_t*, uint32_t) = NULL;
+    if(skip_string(&it, end, "data:image/png")) {
+        load_func = plutogfx_image_load_from_png;
+    } else if(skip_string(&it, end, "data:image/jpg")
+        || skip_string(&it, end, "data:image/jpeg")) {
+        load_func = plutogfx_image_load_from_jpeg;
+    } else {
         return NULL;
     }
 
@@ -2292,7 +2297,7 @@ static plutogfx_image_t* load_image(const element_t* element)
     uint8_t* data = decode_base64(it, end - it, &length);
     if(data == NULL)
         return NULL;
-    plutogfx_image_t* image = plutogfx_image_load_from_data(data, length);
+    plutogfx_image_t* image = load_func(data, length);
     free(data);
     return image;
 }
