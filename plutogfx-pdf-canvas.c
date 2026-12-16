@@ -805,11 +805,6 @@ static void pdf_canvas_set_solid_paint(plutogfx_pdf_canvas_t* canvas,
     }
 }
 
-typedef enum {
-    PDF_GRADIENT_CHANNEL_COLOR,
-    PDF_GRADIENT_CHANNEL_ALPHA
-} pdf_gradient_channel_t;
-
 static plutogfx_gradient_stop_t gradient_stop_at(const plutogfx_gradient_shader_t* gradient, int index)
 {
     if(gradient->stops[0].offset > 0.f) {
@@ -840,9 +835,9 @@ static int gradient_stop_count(const plutogfx_gradient_shader_t* gradient)
 }
 
 static void write_pdf_gradient_color(plutogfx_output_stream_t* stream,
-    const plutogfx_color_t* color, pdf_gradient_channel_t channel)
+    const plutogfx_color_t* color, bool alpha)
 {
-    if(channel == PDF_GRADIENT_CHANNEL_ALPHA) {
+    if(alpha) {
         plutogfx_output_stream_printf(stream, "[%g]", color->a);
     } else {
         plutogfx_output_stream_printf(stream, "[%g %g %g]", color->r, color->g, color->b);
@@ -850,7 +845,7 @@ static void write_pdf_gradient_color(plutogfx_output_stream_t* stream,
 }
 
 static int pdf_canvas_write_gradient_function(plutogfx_pdf_canvas_t* canvas,
-    const plutogfx_gradient_shader_t* gradient, pdf_gradient_channel_t channel)
+    const plutogfx_gradient_shader_t* gradient, bool alpha)
 {
     const int count = gradient_stop_count(gradient);
     const int object = pdf_canvas_begin_object(canvas, -1);
@@ -859,9 +854,9 @@ static int pdf_canvas_write_gradient_function(plutogfx_pdf_canvas_t* canvas,
         const plutogfx_gradient_stop_t start = gradient_stop_at(gradient, i);
         const plutogfx_gradient_stop_t end = gradient_stop_at(gradient, i + 1);
         plutogfx_output_stream_printf(canvas->output, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 ");
-        write_pdf_gradient_color(canvas->output, &start.color, channel);
+        write_pdf_gradient_color(canvas->output, &start.color, alpha);
         plutogfx_output_stream_printf(canvas->output, " /C1 ");
-        write_pdf_gradient_color(canvas->output, &end.color, channel);
+        write_pdf_gradient_color(canvas->output, &end.color, alpha);
         plutogfx_output_stream_printf(canvas->output, " >>\n");
     }
 
@@ -876,8 +871,8 @@ static int pdf_canvas_write_gradient_function(plutogfx_pdf_canvas_t* canvas,
     return object;
 }
 
-static int pdf_canvas_write_repeated_function(plutogfx_pdf_canvas_t* canvas, int function,
-    int first, int last, plutogfx_spread_method_t spread_method)
+static int pdf_canvas_write_repeated_function(plutogfx_pdf_canvas_t* canvas,
+    int function, int first, int last, bool reflect)
 {
     const int object = pdf_canvas_begin_object(canvas, -1);
     plutogfx_output_stream_printf(canvas->output, "<<\n/FunctionType 3\n/Domain [%d %d]\n/Functions [", first, last);
@@ -888,7 +883,7 @@ static int pdf_canvas_write_repeated_function(plutogfx_pdf_canvas_t* canvas, int
         plutogfx_output_stream_printf(canvas->output, " %d", i);
     plutogfx_output_stream_printf(canvas->output, " ]\n/Encode [");
     for(int i = first; i < last; i++) {
-        const bool reversed = spread_method == PLUTOGFX_SPREAD_METHOD_REFLECT && (i % 2) != 0;
+        const bool reversed = reflect && (i % 2) != 0;
         plutogfx_output_stream_printf(canvas->output, reversed ? " 1 0" : " 0 1");
     }
 
@@ -967,16 +962,17 @@ static gradient_domain_t gradient_shading_domain(const plutogfx_gradient_shader_
 }
 
 static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, const plutogfx_gradient_shader_t* gradient,
-    const gradient_domain_t* domain, pdf_gradient_channel_t channel, const plutogfx_matrix_t* matrix)
+    const gradient_domain_t* domain, const plutogfx_matrix_t* matrix, bool alpha)
 {
     const bool radial = gradient->base.type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT;
 
     const int first = domain->first;
     const int last = domain->last;
 
-    int function = pdf_canvas_write_gradient_function(canvas, gradient, channel);
+    int function = pdf_canvas_write_gradient_function(canvas, gradient, alpha);
     if(gradient->spread_method != PLUTOGFX_SPREAD_METHOD_PAD) {
-        function = pdf_canvas_write_repeated_function(canvas, function, first, last, gradient->spread_method);
+        function = pdf_canvas_write_repeated_function(canvas, function, first, last,
+            gradient->spread_method == PLUTOGFX_SPREAD_METHOD_REFLECT);
     }
 
     const int object = pdf_canvas_begin_object(canvas, -1);
@@ -989,8 +985,8 @@ static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, cons
                                   "/ShadingType %d\n"
                                   "/ColorSpace /%s\n",
                                   matrix->a, matrix->b, matrix->c, matrix->d, matrix->e, matrix->f,
-                                  radial ? 3 : 2,
-                                  channel == PDF_GRADIENT_CHANNEL_ALPHA ? "DeviceGray" : "DeviceRGB");
+                                  radial ? 3 : 2, alpha ? "DeviceGray" : "DeviceRGB");
+
     if(radial) {
         const float fx = gradient->values[3];
         const float fy = gradient->values[4];
@@ -1022,7 +1018,7 @@ static int pdf_canvas_write_gradient_pattern(plutogfx_pdf_canvas_t* canvas, cons
 static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const plutogfx_gradient_shader_t* gradient,
     const gradient_domain_t* domain, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
 {
-    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, domain, PDF_GRADIENT_CHANNEL_ALPHA, matrix);
+    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, domain, matrix, true);
 
     pdf_stream_object_t mask_stream;
     pdf_canvas_begin_stream(canvas, &mask_stream, -1, false,
@@ -1079,7 +1075,7 @@ static void pdf_canvas_set_gradient_paint(plutogfx_pdf_canvas_t* canvas, const p
 
     const gradient_domain_t domain = gradient_shading_domain(gradient, &state->extents, &device_matrix);
 
-    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, &domain, PDF_GRADIENT_CHANNEL_COLOR, &pattern_matrix);
+    const int pattern = pdf_canvas_write_gradient_pattern(canvas, gradient, &domain, &pattern_matrix, false);
     plutogfx_array_push(&canvas->target->resources.patterns, pattern);
     plutogfx_output_stream_printf(canvas->target->stream,
                                   stroke ? "/Pattern CS /P%d SCN\n" : "/Pattern cs /P%d scn\n",
@@ -1111,14 +1107,14 @@ static int pdf_canvas_write_jpeg_image(plutogfx_pdf_canvas_t* canvas,
 {
     pdf_stream_object_t image_stream;
     pdf_canvas_begin_stream(canvas, &image_stream, -1, false,
-                                                                     "/Type /XObject\n"
-                                                                     "/Subtype /Image\n"
-                                                                     "/Width %d\n"
-                                                                     "/Height %d\n"
-                                                                     "/ColorSpace /%s\n"
-                                                                     "/BitsPerComponent 8\n"
-                                                                     "/Filter /DCTDecode\n",
-                                                                     width, height, colorspace);
+                            "/Type /XObject\n"
+                            "/Subtype /Image\n"
+                            "/Width %d\n"
+                            "/Height %d\n"
+                            "/ColorSpace /%s\n"
+                            "/BitsPerComponent 8\n"
+                            "/Filter /DCTDecode\n",
+                            width, height, colorspace);
     pdf_canvas_write_stream_data(canvas, &image_stream, data, length);
     pdf_canvas_end_stream(canvas, &image_stream);
     return image_stream.object;
