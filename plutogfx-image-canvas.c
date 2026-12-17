@@ -6,6 +6,7 @@
 
 #include <cairo.h>
 #include <hb.h>
+#include <math.h>
 
 PLUTOGFX_ARRAY_TYPEDEF(plutogfx_picture_t*, plutogfx_picture_array_t);
 
@@ -126,18 +127,93 @@ static cairo_operator_t to_cairo_operator(const plutogfx_composite_t* composite)
     return to_cairo_blend_operator(composite->blend_mode);
 }
 
+static void luminance_to_alpha(cairo_surface_t* surface)
+{
+    uint8_t* data = cairo_image_surface_get_data(surface);
+    const int width = cairo_image_surface_get_width(surface);
+    const int height = cairo_image_surface_get_height(surface);
+    const int stride = cairo_image_surface_get_stride(surface);
+    for(int y = 0; y < height; y++) {
+        uint32_t* row = (uint32_t*)(data + y * stride);
+        for(int x = 0; x < width; x++) {
+            const uint32_t r = (row[x] >> 16) & 0xFF;
+            const uint32_t g = (row[x] >> 8) & 0xFF;
+            const uint32_t b = row[x] & 0xFF;
+            row[x] = ((r * 13933 + g * 46871 + b * 4732) >> 16) << 24;
+        }
+    }
+}
+
+static cairo_pattern_t* image_canvas_mask_layer(plutogfx_image_canvas_t* canvas, cairo_pattern_t* layer,
+    const plutogfx_matrix_t* matrix, const plutogfx_composite_t* composite)
+{
+    double x1, y1, x2, y2;
+    cairo_identity_matrix(canvas->cairo);
+    cairo_clip_extents(canvas->cairo, &x1, &y1, &x2, &y2);
+
+    const int x = (int)floor(x1);
+    const int y = (int)floor(y1);
+    const int w = (int)ceil(x2) - x;
+    const int h = (int)ceil(y2) - y;
+    if(w <= 0 || h <= 0)
+        return layer;
+    cairo_surface_t* mask = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    cairo_surface_set_device_offset(mask, -x, -y);
+
+    cairo_t* cairo = canvas->cairo;
+    canvas->cairo = cairo_create(mask);
+
+    const plutogfx_rect_t extents = PLUTOGFX_MAKE_RECT(x, y, w, h);
+    plutogfx_canvas_save_state(&canvas->base);
+    plutogfx_canvas_set_state(&canvas->base, matrix, &extents);
+    plutogfx_canvas_draw_picture(&canvas->base, composite->mask, 1.f, PLUTOGFX_BLEND_MODE_NORMAL);
+    plutogfx_canvas_restore_state(&canvas->base);
+
+    cairo_destroy(canvas->cairo);
+    canvas->cairo = cairo;
+
+    cairo_surface_flush(mask);
+    if(composite->mask_type == PLUTOGFX_MASK_TYPE_LUMINANCE)
+        luminance_to_alpha(mask);
+    cairo_surface_mark_dirty(mask);
+
+    cairo_push_group(canvas->cairo);
+    cairo_set_source(canvas->cairo, layer);
+    cairo_mask_surface(canvas->cairo, mask, 0, 0);
+    cairo_pattern_t* masked = cairo_pop_group(canvas->cairo);
+
+    cairo_surface_destroy(mask);
+    cairo_pattern_destroy(layer);
+    return masked;
+}
+
 static void image_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* state,
     const plutogfx_composite_t* composite)
 {
     plutogfx_image_canvas_t* canvas = closure;
     cairo_pattern_t* layer = cairo_pop_group(canvas->cairo);
+    if(composite->mask) {
+        const plutogfx_matrix_t matrix = state->matrix;
+        layer = image_canvas_mask_layer(canvas, layer, &matrix, composite);
+    }
+
+    float opacity = composite->opacity;
+    if(composite->op == PLUTOGFX_COMPOSITE_OPERATOR_SRC && opacity < 1.f) {
+        cairo_push_group(canvas->cairo);
+        cairo_set_source(canvas->cairo, layer);
+        cairo_paint_with_alpha(canvas->cairo, opacity);
+        cairo_pattern_destroy(layer);
+        layer = cairo_pop_group(canvas->cairo);
+        opacity = 1.f;
+    }
+
     cairo_restore(canvas->cairo);
 
     cairo_save(canvas->cairo);
     cairo_identity_matrix(canvas->cairo);
     cairo_set_source(canvas->cairo, layer);
     cairo_set_operator(canvas->cairo, to_cairo_operator(composite));
-    cairo_paint_with_alpha(canvas->cairo, composite->opacity);
+    cairo_paint_with_alpha(canvas->cairo, opacity);
     cairo_restore(canvas->cairo);
     cairo_pattern_destroy(layer);
 }

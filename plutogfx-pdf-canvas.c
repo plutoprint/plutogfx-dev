@@ -668,6 +668,34 @@ static int pdf_canvas_take_destination(plutogfx_pdf_canvas_t* canvas, bool write
     return write_form ? form : 0;
 }
 
+static int pdf_canvas_add_picture_object(plutogfx_pdf_canvas_t* canvas, plutogfx_picture_t* picture);
+
+static int pdf_canvas_add_picture_mask_gstate(plutogfx_pdf_canvas_t* canvas, plutogfx_picture_t* picture,
+    plutogfx_mask_type_t mask_type, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
+{
+    const int form = pdf_canvas_add_picture_object(canvas, picture);
+
+    pdf_target_t* group = pdf_target_create(canvas->target, extents);
+    plutogfx_array_push(&group->resources.forms, form);
+    plutogfx_output_stream_printf(group->stream, "q\n");
+    write_pdf_matrix(group->stream, matrix);
+    plutogfx_output_stream_printf(group->stream, "/X%d Do\nQ\n", form);
+
+    const bool luminance = mask_type == PLUTOGFX_MASK_TYPE_LUMINANCE;
+    const int mask = pdf_canvas_write_group(canvas, group, luminance
+        ? "/Type /Group /S /Transparency /CS /DeviceRGB"
+        : "/Type /Group /S /Transparency /I true /K false", -1);
+    pdf_target_destroy(group);
+
+    const int gstate = pdf_canvas_begin_object(canvas, -1);
+    plutogfx_output_stream_printf(canvas->output, "<<\n/SMask << /Type /Mask /S /%s /G %d 0 R >>\n>>\n",
+                                  luminance ? "Luminosity" : "Alpha", mask);
+    pdf_canvas_end_object(canvas);
+
+    plutogfx_array_push(&canvas->target->resources.gstates, gstate);
+    return gstate;
+}
+
 static void pdf_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* state,
     const plutogfx_composite_t* composite)
 {
@@ -691,8 +719,21 @@ static void pdf_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* s
         return;
     }
 
-    const int source = pdf_canvas_write_form(canvas, source_layer, -1);
+    const plutogfx_rect_t extents = source_layer->extents;
+    int source = pdf_canvas_write_form(canvas, source_layer, -1);
     pdf_target_destroy(source_layer);
+
+    if(composite->mask) {
+        pdf_target_t* parent = canvas->target;
+        pdf_target_t* masked = pdf_target_create(parent, &extents);
+        canvas->target = masked;
+        const int mask_gstate = pdf_canvas_add_picture_mask_gstate(canvas, composite->mask,
+            composite->mask_type, &state->matrix, &extents);
+        pdf_canvas_draw_form(canvas, source, mask_gstate, 0);
+        canvas->target = parent;
+        source = pdf_canvas_write_form(canvas, masked, -1);
+        pdf_target_destroy(masked);
+    }
 
     int destination = 0;
     if(op != PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER) {
