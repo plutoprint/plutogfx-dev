@@ -272,11 +272,11 @@ static cairo_pattern_t* create_image_pattern(const plutogfx_image_shader_t* shad
         const int width = cairo_image_surface_get_width(surface);
         const int height = cairo_image_surface_get_height(surface);
         cairo_surface_t* alpha_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
-        cairo_t* cr = cairo_create(alpha_surface);
-        cairo_set_source_surface(cr, surface, 0, 0);
-        cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-        cairo_paint_with_alpha(cr, opacity);
-        cairo_destroy(cr);
+        cairo_t* cairo = cairo_create(alpha_surface);
+        cairo_set_source_surface(cairo, surface, 0, 0);
+        cairo_set_operator(cairo, CAIRO_OPERATOR_SOURCE);
+        cairo_paint_with_alpha(cairo, opacity);
+        cairo_destroy(cairo);
         cairo_surface_destroy(surface);
         surface = alpha_surface;
     }
@@ -544,8 +544,8 @@ static void image_canvas_set_font(plutogfx_image_canvas_t* canvas, image_canvas_
     cairo_set_font_matrix(canvas->cairo, &font_matrix);
 }
 
-static void image_canvas_paint_glyphs(plutogfx_image_canvas_t* canvas, image_canvas_font_t* canvas_font, const plutogfx_glyph_run_t* glyph_run,
-    const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
+static void image_canvas_paint_glyphs(plutogfx_image_canvas_t* canvas, image_canvas_font_t* canvas_font,
+    const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
     cairo_glyph_t* glyphs = cairo_glyph_allocate(glyph_run->num_glyphs);
     for(int i = 0; i < glyph_run->num_glyphs; i++) {

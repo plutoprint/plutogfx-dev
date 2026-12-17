@@ -282,6 +282,7 @@ typedef struct _plutogfx_picture plutogfx_picture_t;
 plutogfx_picture_t* plutogfx_picture_reference(plutogfx_picture_t* picture);
 int plutogfx_picture_get_reference_count(const plutogfx_picture_t* picture);
 void plutogfx_picture_destroy(plutogfx_picture_t* picture);
+void plutogfx_picture_get_extents(const plutogfx_picture_t* picture, plutogfx_rect_t* extents);
 
 typedef enum {
     PLUTOGFX_SPREAD_METHOD_PAD,
@@ -575,6 +576,9 @@ void plutogfx_canvas_draw_image(plutogfx_canvas_t* canvas, plutogfx_image_t* ima
     const plutogfx_rect_t* src_rect, const plutogfx_rect_t* dst_rect,
     float opacity, plutogfx_blend_mode_t blend_mode);
 
+void plutogfx_canvas_draw_picture(plutogfx_canvas_t* canvas, plutogfx_picture_t* picture,
+    float opacity, plutogfx_blend_mode_t blend_mode);
+
 void plutogfx_canvas_add_link(plutogfx_canvas_t* canvas, const char* url, const plutogfx_rect_t* extents);
 void plutogfx_canvas_add_dest(plutogfx_canvas_t* canvas, const char* name, const plutogfx_point_t* location);
 
@@ -591,6 +595,9 @@ bool plutogfx_image_canvas_write_to_file(const plutogfx_canvas_t* canvas,
 bool plutogfx_image_canvas_write_to_stream(const plutogfx_canvas_t* canvas,
     plutogfx_stream_write_func_t write_func, void* closure,
     plutogfx_image_format_t format, int quality);
+
+plutogfx_canvas_t* plutogfx_recording_canvas_create(const plutogfx_rect_t* extents);
+plutogfx_picture_t* plutogfx_recording_canvas_finish(plutogfx_canvas_t* canvas);
 
 typedef enum {
     PLUTOGFX_PDF_PROFILE_NONE,
