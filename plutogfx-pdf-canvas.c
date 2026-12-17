@@ -295,7 +295,7 @@ static void pdf_canvas_restore(void* closure)
     plutogfx_output_stream_printf(canvas->target->stream, "Q\n");
 }
 
-static void pdf_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state)
+static void pdf_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* bounds)
 {
     plutogfx_pdf_canvas_t* canvas = closure;
     if(canvas->target == NULL)

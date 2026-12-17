@@ -51,7 +51,7 @@ static void image_canvas_restore(void* closure)
     cairo_restore(canvas->cairo);
 }
 
-static void image_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state)
+static void image_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* bounds)
 {
     plutogfx_image_canvas_t* canvas = closure;
     cairo_save(canvas->cairo);

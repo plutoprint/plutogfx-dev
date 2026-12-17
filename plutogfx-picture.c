@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PICTURE_BLOCK_SIZE 4096
+#define PICTURE_BLOCK_SIZE 256
 #define PICTURE_ALIGNMENT _Alignof(max_align_t)
 
 typedef struct picture_block {
@@ -31,12 +31,12 @@ typedef enum {
 typedef struct picture_command {
     struct picture_command* next;
     picture_command_type_t type;
-    plutogfx_matrix_t matrix;
+    plutogfx_matrix_t* matrix;
 } picture_command_t;
 
 typedef struct {
     picture_command_t base;
-    plutogfx_rect_t extents;
+    plutogfx_rect_t* bounds;
 } picture_push_layer_t;
 
 typedef struct {
@@ -135,20 +135,22 @@ static void* picture_alloc(plutogfx_picture_t* picture, size_t size)
     return data;
 }
 
-static void* picture_dup(plutogfx_picture_t* picture, const void* data, size_t size)
+static void* picture_copy(plutogfx_picture_t* picture, const void* data, size_t size)
 {
+    if(data == NULL)
+        return NULL;
     void* copy = picture_alloc(picture, size);
     memcpy(copy, data, size);
     return copy;
 }
 
 static void* picture_add_command(plutogfx_picture_t* picture, picture_command_type_t type,
-    size_t size, const plutogfx_matrix_t* matrix)
+    const plutogfx_matrix_t* matrix, size_t size)
 {
     picture_command_t* command = picture_alloc(picture, size);
     command->next = NULL;
     command->type = type;
-    command->matrix = *matrix;
+    command->matrix = picture_copy(picture, matrix, sizeof(plutogfx_matrix_t));
     if(picture->tail) {
         picture->tail->next = command;
     } else {
@@ -163,14 +165,8 @@ static plutogfx_stroke_data_t* picture_copy_stroke_data(plutogfx_picture_t* pict
 {
     if(stroke_data == NULL)
         return NULL;
-    plutogfx_stroke_data_t* copy = picture_dup(picture, stroke_data, sizeof(plutogfx_stroke_data_t));
-    if(stroke_data->dash_count > 0) {
-        copy->dash_array = picture_dup(picture, stroke_data->dash_array, stroke_data->dash_count * sizeof(float));
-    } else {
-        copy->dash_array = NULL;
-        copy->dash_count = 0;
-    }
-
+    plutogfx_stroke_data_t* copy = picture_copy(picture, stroke_data, sizeof(plutogfx_stroke_data_t));
+    copy->dash_array = picture_copy(picture, stroke_data->dash_array, stroke_data->dash_count * sizeof(float));
     return copy;
 }
 
@@ -178,9 +174,8 @@ static plutogfx_paint_t* picture_copy_paint(plutogfx_picture_t* picture, const p
 {
     if(paint == NULL)
         return NULL;
-    plutogfx_paint_t* copy = picture_dup(picture, paint, sizeof(plutogfx_paint_t));
-    if(copy->shader)
-        plutogfx_shader_reference(copy->shader);
+    plutogfx_paint_t* copy = picture_copy(picture, paint, sizeof(plutogfx_paint_t));
+    copy->shader = plutogfx_shader_reference(copy->shader);
     return copy;
 }
 
@@ -210,8 +205,7 @@ void plutogfx_picture_destroy(plutogfx_picture_t* picture)
         switch(command->type) {
         case PICTURE_COMMAND_POP_LAYER: {
             picture_pop_layer_t* cmd = (picture_pop_layer_t*)(command);
-            if(cmd->composite.mask)
-                plutogfx_picture_destroy(cmd->composite.mask);
+            plutogfx_picture_destroy(cmd->composite.mask);
             break;
         }
 
@@ -270,9 +264,12 @@ void plutogfx_picture_get_extents(const plutogfx_picture_t* picture, plutogfx_re
 static void picture_playback(const plutogfx_picture_t* picture, plutogfx_canvas_t* canvas, const plutogfx_matrix_t* base)
 {
     for(const picture_command_t* command = picture->head; command; command = command->next) {
-        plutogfx_matrix_t matrix;
-        plutogfx_matrix_multiply(&matrix, &command->matrix, base);
-        plutogfx_canvas_set_matrix(canvas, &matrix);
+        if(command->matrix) {
+            plutogfx_matrix_t matrix;
+            plutogfx_matrix_multiply(&matrix, command->matrix, base);
+            plutogfx_canvas_set_matrix(canvas, &matrix);
+        }
+
         switch(command->type) {
         case PICTURE_COMMAND_SAVE:
             plutogfx_canvas_save(canvas);
@@ -282,9 +279,7 @@ static void picture_playback(const plutogfx_picture_t* picture, plutogfx_canvas_
             break;
         case PICTURE_COMMAND_PUSH_LAYER: {
             const picture_push_layer_t* cmd = (const picture_push_layer_t*)(command);
-            plutogfx_rect_t extents;
-            plutogfx_matrix_map_rect(base, &cmd->extents, &extents);
-            plutogfx_canvas_push_layer_device(canvas, &extents);
+            plutogfx_canvas_push_layer(canvas, cmd->bounds);
             break;
         }
 
@@ -341,6 +336,9 @@ static void picture_playback(const plutogfx_picture_t* picture, plutogfx_canvas_
             plutogfx_canvas_add_dest(canvas, cmd->name, &cmd->location);
             break;
         }
+
+        default:
+            break;
         }
     }
 }
@@ -398,7 +396,7 @@ static void recording_canvas_save(void* closure)
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_add_command(canvas->picture, PICTURE_COMMAND_SAVE, sizeof(picture_command_t), &PLUTOGFX_IDENTITY_MATRIX);
+    picture_add_command(canvas->picture, PICTURE_COMMAND_SAVE, NULL, sizeof(picture_command_t));
     plutogfx_array_push(&canvas->levels, RECORDING_LEVEL_SAVE);
 }
 
@@ -407,20 +405,19 @@ static void recording_canvas_restore(void* closure)
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_add_command(canvas->picture, PICTURE_COMMAND_RESTORE, sizeof(picture_command_t), &PLUTOGFX_IDENTITY_MATRIX);
+    picture_add_command(canvas->picture, PICTURE_COMMAND_RESTORE, NULL, sizeof(picture_command_t));
     if(canvas->levels.size > 0) {
         canvas->levels.size -= 1;
     }
 }
 
-static void recording_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state)
+static void recording_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* bounds)
 {
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_push_layer_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_PUSH_LAYER,
-        sizeof(picture_push_layer_t), &state->matrix);
-    cmd->extents = state->extents;
+    picture_push_layer_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_PUSH_LAYER, &state->matrix, sizeof(picture_push_layer_t));
+    cmd->bounds = picture_copy(canvas->picture, bounds, sizeof(plutogfx_rect_t));
     plutogfx_array_push(&canvas->levels, RECORDING_LEVEL_LAYER);
 }
 
@@ -430,11 +427,9 @@ static void recording_canvas_pop_layer(void* closure, const plutogfx_canvas_stat
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_pop_layer_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_POP_LAYER,
-        sizeof(picture_pop_layer_t), &state->matrix);
+    picture_pop_layer_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_POP_LAYER, &state->matrix, sizeof(picture_pop_layer_t));
     cmd->composite = *composite;
-    if(cmd->composite.mask)
-        plutogfx_picture_reference(cmd->composite.mask);
+    cmd->composite.mask = plutogfx_picture_reference(cmd->composite.mask);
     if(canvas->levels.size > 0) {
         canvas->levels.size -= 1;
     }
@@ -445,8 +440,7 @@ static void recording_canvas_clip_rect(void* closure, const plutogfx_canvas_stat
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_clip_rect_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_CLIP_RECT,
-        sizeof(picture_clip_rect_t), &state->matrix);
+    picture_clip_rect_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_CLIP_RECT, &state->matrix, sizeof(picture_clip_rect_t));
     cmd->rect = *rect;
 }
 
@@ -456,8 +450,7 @@ static void recording_canvas_clip_path(void* closure, const plutogfx_canvas_stat
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_clip_path_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_CLIP_PATH,
-        sizeof(picture_clip_path_t), &state->matrix);
+    picture_clip_path_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_CLIP_PATH, &state->matrix, sizeof(picture_clip_path_t));
     cmd->path = plutogfx_path_clone(path, NULL);
     cmd->clip_rule = clip_rule;
 }
@@ -468,8 +461,7 @@ static void recording_canvas_draw_rect(void* closure, const plutogfx_canvas_stat
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_draw_rect_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_RECT,
-        sizeof(picture_draw_rect_t), &state->matrix);
+    picture_draw_rect_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_RECT, &state->matrix, sizeof(picture_draw_rect_t));
     cmd->rect = *rect;
     cmd->stroke_data = picture_copy_stroke_data(canvas->picture, stroke_data);
     cmd->paint = picture_copy_paint(canvas->picture, paint);
@@ -482,8 +474,7 @@ static void recording_canvas_draw_path(void* closure, const plutogfx_canvas_stat
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_draw_path_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_PATH,
-        sizeof(picture_draw_path_t), &state->matrix);
+    picture_draw_path_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_PATH, &state->matrix, sizeof(picture_draw_path_t));
     cmd->path = plutogfx_path_clone(path, NULL);
     cmd->fill_rule = fill_rule;
     cmd->stroke_data = picture_copy_stroke_data(canvas->picture, stroke_data);
@@ -496,23 +487,12 @@ static void recording_canvas_draw_glyphs(void* closure, const plutogfx_canvas_st
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_draw_glyphs_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_GLYPHS,
-        sizeof(picture_draw_glyphs_t), &state->matrix);
+    picture_draw_glyphs_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_GLYPHS, &state->matrix, sizeof(picture_draw_glyphs_t));
     cmd->glyph_run.font = plutogfx_font_reference(glyph_run->font);
-    cmd->glyph_run.text = NULL;
-    cmd->glyph_run.text_length = 0;
-    if(glyph_run->text_length > 0) {
-        cmd->glyph_run.text = picture_dup(canvas->picture, glyph_run->text, glyph_run->text_length * sizeof(uint16_t));
-        cmd->glyph_run.text_length = glyph_run->text_length;
-    }
-
-    cmd->glyph_run.glyphs = NULL;
-    cmd->glyph_run.num_glyphs = 0;
-    if(glyph_run->num_glyphs > 0) {
-        cmd->glyph_run.glyphs = picture_dup(canvas->picture, glyph_run->glyphs, glyph_run->num_glyphs * sizeof(plutogfx_glyph_t));
-        cmd->glyph_run.num_glyphs = glyph_run->num_glyphs;
-    }
-
+    cmd->glyph_run.text = picture_copy(canvas->picture, glyph_run->text, glyph_run->text_length * sizeof(uint16_t));
+    cmd->glyph_run.text_length = glyph_run->text_length;
+    cmd->glyph_run.glyphs = picture_copy(canvas->picture, glyph_run->glyphs, glyph_run->num_glyphs * sizeof(plutogfx_glyph_t));
+    cmd->glyph_run.num_glyphs = glyph_run->num_glyphs;
     cmd->stroke_data = picture_copy_stroke_data(canvas->picture, stroke_data);
     cmd->paint = picture_copy_paint(canvas->picture, paint);
 }
@@ -524,8 +504,7 @@ static void recording_canvas_draw_image(void* closure, const plutogfx_canvas_sta
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_draw_image_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_IMAGE,
-        sizeof(picture_draw_image_t), &state->matrix);
+    picture_draw_image_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_DRAW_IMAGE, &state->matrix, sizeof(picture_draw_image_t));
     cmd->image = plutogfx_image_reference(image);
     cmd->src_rect = *src_rect;
     cmd->dst_rect = *dst_rect;
@@ -539,9 +518,8 @@ static void recording_canvas_add_link(void* closure, const plutogfx_canvas_state
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_add_link_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_ADD_LINK,
-        sizeof(picture_add_link_t), &state->matrix);
-    cmd->url = picture_dup(canvas->picture, url, strlen(url) + 1);
+    picture_add_link_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_ADD_LINK, &state->matrix, sizeof(picture_add_link_t));
+    cmd->url = picture_copy(canvas->picture, url, strlen(url) + 1);
     cmd->extents = *extents;
 }
 
@@ -551,9 +529,8 @@ static void recording_canvas_add_dest(void* closure, const plutogfx_canvas_state
     plutogfx_recording_canvas_t* canvas = closure;
     if(canvas->picture == NULL)
         return;
-    picture_add_dest_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_ADD_DEST,
-        sizeof(picture_add_dest_t), &state->matrix);
-    cmd->name = picture_dup(canvas->picture, name, strlen(name) + 1);
+    picture_add_dest_t* cmd = picture_add_command(canvas->picture, PICTURE_COMMAND_ADD_DEST, &state->matrix, sizeof(picture_add_dest_t));
+    cmd->name = picture_copy(canvas->picture, name, strlen(name) + 1);
     cmd->location = *location;
 }
 
@@ -591,15 +568,14 @@ plutogfx_picture_t* plutogfx_recording_canvas_finish(plutogfx_canvas_t* canvas)
         return NULL;
     while(recording->levels.size > 0) {
         if(plutogfx_array_back(&recording->levels) == RECORDING_LEVEL_LAYER) {
-            picture_pop_layer_t* cmd = picture_add_command(picture, PICTURE_COMMAND_POP_LAYER,
-                sizeof(picture_pop_layer_t), &PLUTOGFX_IDENTITY_MATRIX);
+            picture_pop_layer_t* cmd = picture_add_command(picture, PICTURE_COMMAND_POP_LAYER, NULL, sizeof(picture_pop_layer_t));
             cmd->composite.opacity = 1.f;
             cmd->composite.blend_mode = PLUTOGFX_BLEND_MODE_NORMAL;
             cmd->composite.mask = NULL;
             cmd->composite.mask_type = PLUTOGFX_MASK_TYPE_ALPHA;
             cmd->composite.op = PLUTOGFX_COMPOSITE_OPERATOR_SRC_OVER;
         } else {
-            picture_add_command(picture, PICTURE_COMMAND_RESTORE, sizeof(picture_command_t), &PLUTOGFX_IDENTITY_MATRIX);
+            picture_add_command(picture, PICTURE_COMMAND_RESTORE, NULL, sizeof(picture_command_t));
         }
 
         recording->levels.size -= 1;

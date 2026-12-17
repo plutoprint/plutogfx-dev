@@ -18,7 +18,7 @@ typedef struct {
     void (*save)(void* closure);
     void (*restore)(void* closure);
 
-    void (*push_layer)(void* closure, const plutogfx_canvas_state_t* state);
+    void (*push_layer)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* bounds);
     void (*pop_layer)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_composite_t* composite);
 
     void (*clip_rect)(void* closure, const plutogfx_canvas_state_t* state, const plutogfx_rect_t* rect);
@@ -54,8 +54,6 @@ void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type
 
 void plutogfx_canvas_save_state(plutogfx_canvas_t* canvas);
 void plutogfx_canvas_restore_state(plutogfx_canvas_t* canvas);
-
-void plutogfx_canvas_push_layer_device(plutogfx_canvas_t* canvas, const plutogfx_rect_t* extents);
 
 void plutogfx_canvas_set_state(plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents);
 

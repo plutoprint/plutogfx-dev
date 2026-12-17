@@ -125,20 +125,16 @@ void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count)
     }
 }
 
-void plutogfx_canvas_push_layer_device(plutogfx_canvas_t* canvas, const plutogfx_rect_t* extents)
+void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t* bounds)
 {
     plutogfx_canvas_save_state(canvas);
-    if(extents)
-        plutogfx_rect_intersect(&canvas->state.extents, &canvas->state.extents, extents);
-    canvas->backend->push_layer(canvas, &canvas->state);
-}
+    if(bounds) {
+        plutogfx_rect_t device_bounds;
+        plutogfx_matrix_map_rect(&canvas->state.matrix, bounds, &device_bounds);
+        plutogfx_rect_intersect(&canvas->state.extents, &canvas->state.extents, &device_bounds);
+    }
 
-void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t* extents)
-{
-    plutogfx_rect_t device_extents;
-    if(extents)
-        plutogfx_matrix_map_rect(&canvas->state.matrix, extents, &device_extents);
-    plutogfx_canvas_push_layer_device(canvas, extents ? &device_extents : NULL);
+    canvas->backend->push_layer(canvas, &canvas->state, bounds);
 }
 
 void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas, const plutogfx_composite_t* composite)

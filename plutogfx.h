@@ -555,7 +555,7 @@ void plutogfx_canvas_restore(plutogfx_canvas_t* canvas);
 int plutogfx_canvas_get_save_count(const plutogfx_canvas_t* canvas);
 void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count);
 
-void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t* extents);
+void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t* bounds);
 void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas, const plutogfx_composite_t* composite);
 
 void plutogfx_canvas_clip_rect(plutogfx_canvas_t* canvas, const plutogfx_rect_t* rect);
