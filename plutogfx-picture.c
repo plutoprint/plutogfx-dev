@@ -278,7 +278,7 @@ static void picture_push_layer(plutogfx_canvas_t* canvas, const plutogfx_matrix_
     plutogfx_matrix_map_rect(base, extents, &layer_extents);
     plutogfx_rect_intersect(&layer_extents, &layer_extents, &clip_extents);
     plutogfx_canvas_set_state(canvas, NULL, &layer_extents);
-    canvas->backend->push_layer(canvas, &plutogfx_array_back(&canvas->states));
+    canvas->backend->push_layer(canvas, &canvas->state);
 }
 
 static void picture_playback(const plutogfx_picture_t* picture, plutogfx_canvas_t* canvas, const plutogfx_matrix_t* base)

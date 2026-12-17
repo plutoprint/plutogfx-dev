@@ -32,27 +32,25 @@ void plutogfx_canvas_init(plutogfx_canvas_t* canvas, plutogfx_canvas_type_t type
     plutogfx_array_init(&canvas->states);
     canvas->type = type;
     canvas->backend = backend;
-
-    plutogfx_array_ensure(&canvas->states, 1);
-    canvas->states.data[0].extents = PLUTOGFX_EMPTY_RECT;
-    canvas->states.data[0].matrix = PLUTOGFX_IDENTITY_MATRIX;
-    canvas->states.size += 1;
+    canvas->state.extents = PLUTOGFX_EMPTY_RECT;
+    canvas->state.matrix = PLUTOGFX_IDENTITY_MATRIX;
 }
 
 void plutogfx_canvas_save_state(plutogfx_canvas_t* canvas)
 {
-    plutogfx_array_push(&canvas->states, plutogfx_array_back(&canvas->states));
+    plutogfx_array_push(&canvas->states, canvas->state);
 }
 
 void plutogfx_canvas_restore_state(plutogfx_canvas_t* canvas)
 {
-    assert(canvas->states.size > 1);
+    assert(canvas->states.size > 0);
     canvas->states.size -= 1;
+    canvas->state = canvas->states.data[canvas->states.size];
 }
 
-static plutogfx_canvas_state_t* plutogfx_canvas_get_state(const plutogfx_canvas_t* canvas)
+static plutogfx_canvas_state_t* plutogfx_canvas_get_state(plutogfx_canvas_t* canvas)
 {
-    return &canvas->states.data[canvas->states.size - 1];
+    return &canvas->state;
 }
 
 void plutogfx_canvas_set_state(plutogfx_canvas_t* canvas, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents)
@@ -67,8 +65,7 @@ void plutogfx_canvas_set_state(plutogfx_canvas_t* canvas, const plutogfx_matrix_
 
 void plutogfx_canvas_get_clip_extents(const plutogfx_canvas_t* canvas, plutogfx_rect_t* extents)
 {
-    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    *extents = state->extents;
+    *extents = canvas->state.extents;
 }
 
 void plutogfx_canvas_translate(plutogfx_canvas_t* canvas, float tx, float ty)
@@ -103,8 +100,7 @@ void plutogfx_canvas_set_matrix(plutogfx_canvas_t* canvas, const plutogfx_matrix
 
 void plutogfx_canvas_get_matrix(const plutogfx_canvas_t* canvas, plutogfx_matrix_t* matrix)
 {
-    plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);
-    *matrix = state->matrix;
+    *matrix = canvas->state.matrix;
 }
 
 void plutogfx_canvas_reset_matrix(plutogfx_canvas_t* canvas)
@@ -121,7 +117,7 @@ void plutogfx_canvas_save(plutogfx_canvas_t* canvas)
 
 void plutogfx_canvas_restore(plutogfx_canvas_t* canvas)
 {
-    if(canvas->states.size == 1)
+    if(canvas->states.size == 0)
         return;
     canvas->backend->restore(canvas);
     plutogfx_canvas_restore_state(canvas);
@@ -129,14 +125,14 @@ void plutogfx_canvas_restore(plutogfx_canvas_t* canvas)
 
 int plutogfx_canvas_get_save_count(const plutogfx_canvas_t* canvas)
 {
-    return canvas->states.size;
+    return canvas->states.size + 1;
 }
 
 void plutogfx_canvas_restore_to_count(plutogfx_canvas_t* canvas, int count)
 {
     if(count < 1)
         count = 1;
-    while(canvas->states.size > count) {
+    while(canvas->states.size + 1 > count) {
         plutogfx_canvas_restore(canvas);
     }
 }
@@ -156,7 +152,7 @@ void plutogfx_canvas_push_layer(plutogfx_canvas_t* canvas, const plutogfx_rect_t
 
 void plutogfx_canvas_pop_layer(plutogfx_canvas_t* canvas, const plutogfx_composite_t* composite)
 {
-    if(canvas->states.size == 1)
+    if(canvas->states.size == 0)
         return;
     plutogfx_canvas_restore_state(canvas);
     plutogfx_canvas_state_t* state = plutogfx_canvas_get_state(canvas);

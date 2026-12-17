@@ -2212,7 +2212,7 @@ void plutogfx_pdf_canvas_begin_page(plutogfx_canvas_t* canvas, float width, floa
     plutogfx_rect_t extents;
     plutogfx_rect_init_size(&extents, ceilf(width / scale), ceilf(height / scale));
 
-    assert(canvas->states.size == 1);
+    assert(canvas->states.size == 0);
     plutogfx_canvas_set_state(canvas, &PLUTOGFX_IDENTITY_MATRIX, &extents);
 
     assert(pdf_canvas->target == NULL);

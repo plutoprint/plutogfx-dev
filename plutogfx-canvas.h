@@ -46,6 +46,7 @@ struct _plutogfx_canvas {
     plutogfx_ref_count_t ref_count;
     plutogfx_canvas_type_t type;
     const plutogfx_canvas_backend_t* backend;
+    plutogfx_canvas_state_t state;
     plutogfx_canvas_state_array_t states;
 };
 
