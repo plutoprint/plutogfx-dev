@@ -7,13 +7,13 @@
 #include <cairo.h>
 #include <hb.h>
 
-PLUTOGFX_ARRAY_TYPEDEF(plutogfx_color_glyph_t*, plutogfx_color_glyph_array_t);
+PLUTOGFX_ARRAY_TYPEDEF(plutogfx_picture_t*, plutogfx_picture_array_t);
 
 typedef struct {
     plutogfx_unscaled_font_t* unscaled;
     cairo_font_face_t* cairo_face;
     hb_map_t* color_glyph_map;
-    plutogfx_color_glyph_array_t color_glyphs;
+    plutogfx_picture_array_t color_glyphs;
 } image_canvas_font_t;
 
 PLUTOGFX_ARRAY_TYPEDEF(image_canvas_font_t*, image_canvas_font_array_t);
@@ -498,7 +498,7 @@ static image_canvas_font_t* image_canvas_font_create(const plutogfx_font_t* font
 static void image_canvas_font_destroy(image_canvas_font_t* canvas_font)
 {
     for(int i = 0; i < canvas_font->color_glyphs.size; i++)
-        plutogfx_color_glyph_destroy(canvas_font->color_glyphs.data[i]);
+        plutogfx_picture_destroy(canvas_font->color_glyphs.data[i]);
     plutogfx_array_destroy(&canvas_font->color_glyphs);
     hb_map_destroy(canvas_font->color_glyph_map);
     cairo_font_face_destroy(canvas_font->cairo_face);
@@ -520,7 +520,7 @@ static image_canvas_font_t* image_canvas_get_font(plutogfx_image_canvas_t* canva
     return canvas_font;
 }
 
-static plutogfx_color_glyph_t* image_canvas_font_get_color_glyph(image_canvas_font_t* canvas_font, uint32_t glyph)
+static plutogfx_picture_t* image_canvas_font_get_color_glyph(image_canvas_font_t* canvas_font, uint32_t glyph)
 {
     if(canvas_font->color_glyph_map == NULL)
         canvas_font->color_glyph_map = hb_map_create();
@@ -528,9 +528,9 @@ static plutogfx_color_glyph_t* image_canvas_font_get_color_glyph(image_canvas_fo
     if(index != HB_MAP_VALUE_INVALID)
         return canvas_font->color_glyphs.data[index];
     hb_map_set(canvas_font->color_glyph_map, glyph, canvas_font->color_glyphs.size);
-    plutogfx_color_glyph_t* color_glyph = plutogfx_color_glyph_create(canvas_font->unscaled, glyph);
-    plutogfx_array_push(&canvas_font->color_glyphs, color_glyph);
-    return color_glyph;
+    plutogfx_picture_t* picture = plutogfx_color_glyph_create_picture(canvas_font->unscaled, glyph);
+    plutogfx_array_push(&canvas_font->color_glyphs, picture);
+    return picture;
 }
 
 static void image_canvas_set_font(plutogfx_image_canvas_t* canvas, image_canvas_font_t* canvas_font, const plutogfx_font_t* font)
@@ -567,21 +567,22 @@ static void image_canvas_paint_glyphs(plutogfx_image_canvas_t* canvas, image_can
     cairo_glyph_free(glyphs);
 }
 
-static void image_canvas_paint_color_glyphs(plutogfx_image_canvas_t* canvas, image_canvas_font_t* canvas_font, const plutogfx_glyph_run_t* glyph_run)
+static void image_canvas_paint_color_glyphs(plutogfx_image_canvas_t* canvas, image_canvas_font_t* canvas_font,
+    const plutogfx_glyph_run_t* glyph_run, const plutogfx_paint_t* paint)
 {
     const float scale = plutogfx_font_get_size(glyph_run->font) / canvas_font->unscaled->units_per_em;
     const float slant = plutogfx_font_get_slant(glyph_run->font);
     for(int i = 0; i < glyph_run->num_glyphs; i++) {
         const plutogfx_glyph_t* glyph = &glyph_run->glyphs[i];
-        plutogfx_color_glyph_t* color_glyph = image_canvas_font_get_color_glyph(canvas_font, glyph->index);
-        if(color_glyph == NULL)
+        plutogfx_picture_t* picture = image_canvas_font_get_color_glyph(canvas_font, glyph->index);
+        if(picture == NULL)
             continue;
         plutogfx_matrix_t matrix;
         plutogfx_matrix_init(&matrix, scale, 0, slant * scale, -scale, glyph->x, glyph->y);
 
         plutogfx_canvas_save(&canvas->base);
         plutogfx_canvas_transform(&canvas->base, &matrix);
-        plutogfx_color_glyph_paint(color_glyph, &canvas->base);
+        plutogfx_canvas_draw_picture(&canvas->base, picture, paint->opacity, paint->blend_mode);
         plutogfx_canvas_restore(&canvas->base);
     }
 }
@@ -601,7 +602,7 @@ static void image_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_
     cairo_restore(canvas->cairo);
 
     if(stroke_data == NULL && plutogfx_font_face_has_color(canvas_font->unscaled->face)) {
-        image_canvas_paint_color_glyphs(canvas, canvas_font, glyph_run);
+        image_canvas_paint_color_glyphs(canvas, canvas_font, glyph_run, paint);
     }
 }
 

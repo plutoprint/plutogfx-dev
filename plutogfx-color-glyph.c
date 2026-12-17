@@ -10,14 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct _plutogfx_color_glyph {
-    uint32_t glyph;
+typedef struct {
     const plutogfx_unscaled_font_t* unscaled;
-    plutogfx_otsvg_document_t* svg;
-    plutogfx_rect_t extents;
     plutogfx_path_t* path;
     plutogfx_canvas_t* canvas;
-};
+} color_glyph_t;
 
 #define GZIP_MAX_INFLATED_LENGTH (16 * 1024 * 1024)
 
@@ -113,7 +110,7 @@ static plutogfx_color_t make_color(hb_color_t value)
 
 static bool resolve_palette_color(void* closure, const char* name, int length, plutogfx_color_t* color)
 {
-    const plutogfx_color_glyph_t* color_glyph = closure;
+    const plutogfx_unscaled_font_t* unscaled = closure;
     if(length <= 5 || strncmp(name, "color", 5) != 0)
         return false;
     unsigned int index = 0;
@@ -125,7 +122,7 @@ static bool resolve_palette_color(void* closure, const char* name, int length, p
 
     unsigned int count = 1;
     hb_color_t value = 0;
-    hb_ot_color_palette_get_colors(color_glyph->unscaled->face->hb, 0, index, &count, &value);
+    hb_ot_color_palette_get_colors(unscaled->face->hb, 0, index, &count, &value);
     if(count == 0) {
         return false;
     }
@@ -137,7 +134,7 @@ static bool resolve_palette_color(void* closure, const char* name, int length, p
 static void push_transform(hb_paint_funcs_t* funcs, void* paint_data,
     float xx, float yx, float xy, float yy, float dx, float dy, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_matrix_t matrix = PLUTOGFX_MAKE_MATRIX(xx, yx, xy, yy, dx, dy);
     plutogfx_canvas_save(color_glyph->canvas);
     plutogfx_canvas_transform(color_glyph->canvas, &matrix);
@@ -145,7 +142,7 @@ static void push_transform(hb_paint_funcs_t* funcs, void* paint_data,
 
 static void pop_transform(hb_paint_funcs_t* funcs, void* paint_data, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_canvas_restore(color_glyph->canvas);
 }
 
@@ -170,7 +167,7 @@ static hb_bool_t paint_image(hb_paint_funcs_t* funcs, void* paint_data, hb_blob_
         return false;
     }
 
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_canvas_save(color_glyph->canvas);
     plutogfx_canvas_translate(color_glyph->canvas, extents->x_bearing, extents->y_bearing);
     plutogfx_canvas_scale(color_glyph->canvas, extents->width / image_width, extents->height / image_height);
@@ -228,7 +225,7 @@ PLUTOGFX_DEFINE_STATIC_GETTER(hb_draw_funcs_t, get_draw_funcs, create_draw_funcs
 static void push_clip_glyph(hb_paint_funcs_t* funcs, void* paint_data,
     hb_codepoint_t glyph, hb_font_t* font, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     if(color_glyph->path == NULL)
         color_glyph->path = plutogfx_path_create();
     plutogfx_path_reset(color_glyph->path);
@@ -241,7 +238,7 @@ static void push_clip_glyph(hb_paint_funcs_t* funcs, void* paint_data,
 static void push_clip_rectangle(hb_paint_funcs_t* funcs, void* paint_data,
     float xmin, float ymin, float xmax, float ymax, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_rect_t rect = PLUTOGFX_MAKE_RECT(xmin, ymin, xmax - xmin, ymax - ymin);
     plutogfx_canvas_save(color_glyph->canvas);
     plutogfx_canvas_clip_rect(color_glyph->canvas, &rect);
@@ -249,11 +246,11 @@ static void push_clip_rectangle(hb_paint_funcs_t* funcs, void* paint_data,
 
 static void pop_clip(hb_paint_funcs_t* funcs, void* paint_data, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_canvas_restore(color_glyph->canvas);
 }
 
-static void fill_clip(plutogfx_color_glyph_t* color_glyph, const plutogfx_paint_t* paint)
+static void fill_clip(color_glyph_t* color_glyph, const plutogfx_paint_t* paint)
 {
     plutogfx_matrix_t matrix;
     plutogfx_canvas_get_matrix(color_glyph->canvas, &matrix);
@@ -270,7 +267,7 @@ static void fill_clip(plutogfx_color_glyph_t* color_glyph, const plutogfx_paint_
 static void paint_color(hb_paint_funcs_t* funcs, void* paint_data,
     hb_bool_t is_foreground, hb_color_t color, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_paint_t paint;
     paint.color = make_color(color);
     paint.shader = NULL;
@@ -279,7 +276,7 @@ static void paint_color(hb_paint_funcs_t* funcs, void* paint_data,
     fill_clip(color_glyph, &paint);
 }
 
-static void fill_clip_with_shader(plutogfx_color_glyph_t* color_glyph, plutogfx_shader_t* shader)
+static void fill_clip_with_shader(color_glyph_t* color_glyph, plutogfx_shader_t* shader)
 {
     if(shader == NULL)
         return;
@@ -533,7 +530,7 @@ static void paint_linear_gradient(hb_paint_funcs_t* funcs, void* paint_data, hb_
     if(gx0 != gx1 || gy0 != gy1) {
         plutogfx_gradient_stop_t* gradient_stops = make_gradient_stops(stops, count);
         if(gradient_stops) {
-            plutogfx_color_glyph_t* color_glyph = paint_data;
+            color_glyph_t* color_glyph = paint_data;
             hb_paint_extend_t extend = hb_color_line_get_extend(color_line);
             plutogfx_shader_t* shader = plutogfx_shader_create_linear_gradient(gx0, gy0, gx1, gy1,
                 gradient_stops, count, resolve_spread_method(extend), &PLUTOGFX_IDENTITY_MATRIX);
@@ -665,7 +662,7 @@ static void paint_radial_gradient(hb_paint_funcs_t* funcs, void* paint_data, hb_
     if(resolve_radial_circles(stops, &count, extend, &gx0, &gy0, &gr0, &gx1, &gy1, &gr1)) {
         plutogfx_gradient_stop_t* gradient_stops = make_gradient_stops(stops, count);
         if(gradient_stops) {
-            plutogfx_color_glyph_t* color_glyph = paint_data;
+            color_glyph_t* color_glyph = paint_data;
             plutogfx_shader_t* shader = plutogfx_shader_create_radial_gradient(gx1, gy1, gr1, gx0, gy0,
                 gradient_stops, count, resolve_spread_method(extend), &PLUTOGFX_IDENTITY_MATRIX);
             fill_clip_with_shader(color_glyph, shader);
@@ -679,7 +676,7 @@ static void paint_radial_gradient(hb_paint_funcs_t* funcs, void* paint_data, hb_
 
 static void push_group(hb_paint_funcs_t* funcs, void* paint_data, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_canvas_push_layer(color_glyph->canvas, NULL);
 }
 
@@ -747,7 +744,7 @@ static plutogfx_composite_operator_t resolve_composite_operator(hb_paint_composi
 
 static void pop_group(hb_paint_funcs_t* funcs, void* paint_data, hb_paint_composite_mode_t mode, void* user_data)
 {
-    plutogfx_color_glyph_t* color_glyph = paint_data;
+    color_glyph_t* color_glyph = paint_data;
     plutogfx_composite_t composite;
     composite.opacity = 1.f;
     composite.blend_mode = resolve_blend_mode(mode);
@@ -777,7 +774,7 @@ static hb_paint_funcs_t* create_paint_funcs(void)
 
 PLUTOGFX_DEFINE_STATIC_GETTER(hb_paint_funcs_t, get_paint_funcs, create_paint_funcs, hb_paint_funcs_destroy)
 
-plutogfx_color_glyph_t* plutogfx_color_glyph_create(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
+plutogfx_picture_t* plutogfx_color_glyph_create_picture(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
 {
     if(!plutogfx_unscaled_font_has_color_glyph(unscaled, glyph)) {
         return NULL;
@@ -802,40 +799,19 @@ plutogfx_color_glyph_t* plutogfx_color_glyph_create(const plutogfx_unscaled_font
         extents.h = svg_extents.h;
     }
 
-    plutogfx_color_glyph_t* color_glyph = malloc(sizeof(plutogfx_color_glyph_t));
-    color_glyph->glyph = glyph;
-    color_glyph->unscaled = unscaled;
-    color_glyph->svg = svg;
-    color_glyph->extents = extents;
-    color_glyph->path = NULL;
-    color_glyph->canvas = NULL;
-    return color_glyph;
-}
-
-void plutogfx_color_glyph_get_extents(const plutogfx_color_glyph_t* color_glyph, plutogfx_rect_t* extents)
-{
-    *extents = color_glyph->extents;
-}
-
-void plutogfx_color_glyph_paint(plutogfx_color_glyph_t* color_glyph, plutogfx_canvas_t* canvas)
-{
-    if(color_glyph->svg) {
+    plutogfx_canvas_t* canvas = plutogfx_recording_canvas_create(&extents);
+    if(svg) {
         plutogfx_matrix_t matrix = PLUTOGFX_MAKE_SCALE(1, -1);
         plutogfx_color_t current_color = PLUTOGFX_MAKE_COLOR(0, 0, 0, 1);
-        plutogfx_otsvg_document_render(color_glyph->svg, canvas, &matrix, &current_color, resolve_palette_color, color_glyph);
-        return;
+        plutogfx_otsvg_document_render(svg, canvas, &matrix, &current_color, resolve_palette_color, (void*)(unscaled));
+        plutogfx_otsvg_document_destroy(svg);
+    } else {
+        color_glyph_t color_glyph = {unscaled, NULL, canvas};
+        hb_font_paint_glyph(unscaled->hb, glyph, get_paint_funcs(), &color_glyph, 0, HB_COLOR(0, 0, 0, 255));
+        plutogfx_path_destroy(color_glyph.path);
     }
 
-    color_glyph->canvas = canvas;
-    hb_font_paint_glyph(color_glyph->unscaled->hb, color_glyph->glyph, get_paint_funcs(), color_glyph, 0, HB_COLOR(0, 0, 0, 255));
-    color_glyph->canvas = NULL;
-}
-
-void plutogfx_color_glyph_destroy(plutogfx_color_glyph_t* color_glyph)
-{
-    if(color_glyph == NULL)
-        return;
-    plutogfx_otsvg_document_destroy(color_glyph->svg);
-    plutogfx_path_destroy(color_glyph->path);
-    free(color_glyph);
+    plutogfx_picture_t* picture = plutogfx_recording_canvas_finish(canvas);
+    plutogfx_canvas_destroy(canvas);
+    return picture;
 }
