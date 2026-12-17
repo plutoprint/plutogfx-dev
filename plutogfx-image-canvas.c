@@ -203,10 +203,8 @@ static void image_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t*
 {
     plutogfx_image_canvas_t* canvas = closure;
     cairo_pattern_t* layer = cairo_pop_group(canvas->cairo);
-    if(composite->mask) {
-        const plutogfx_matrix_t matrix = state->matrix;
-        layer = image_canvas_mask_layer(canvas, layer, &matrix, composite);
-    }
+    if(composite->mask)
+        layer = image_canvas_mask_layer(canvas, layer, &state->matrix, composite);
 
     float opacity = composite->opacity;
     if(composite->op == PLUTOGFX_COMPOSITE_OPERATOR_SRC && opacity < 1.f) {
