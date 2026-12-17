@@ -457,16 +457,23 @@ static int pdf_canvas_write_form(plutogfx_pdf_canvas_t* canvas, const pdf_target
     return pdf_canvas_write_group(canvas, layer, "/Type /Group /S /Transparency /I true /K false", object);
 }
 
-static int pdf_canvas_add_luminosity_mask_gstate(plutogfx_pdf_canvas_t* canvas, const pdf_target_t* group)
+static int pdf_canvas_add_soft_mask_gstate(plutogfx_pdf_canvas_t* canvas, int group,
+    plutogfx_mask_type_t type, bool inverted)
 {
-    const int mask = pdf_canvas_write_group(canvas, group, "/Type /Group /S /Transparency /CS /DeviceGray", -1);
-
     const int gstate = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output, "<<\n/SMask << /Type /Mask /S /Luminosity /G %d 0 R /BC [1] >>\n>>\n", mask);
+    plutogfx_output_stream_printf(canvas->output, "<<\n/Type /ExtGState\n/SMask << /Type /Mask /S /%s /G %d 0 R%s >>\n>>\n",
+                                  type == PLUTOGFX_MASK_TYPE_LUMINANCE ? "Luminosity" : "Alpha",
+                                  group, inverted ? " /BC [1]" : "");
     pdf_canvas_end_object(canvas);
 
     plutogfx_array_push(&canvas->target->resources.gstates, gstate);
     return gstate;
+}
+
+static int pdf_canvas_add_luminosity_mask_gstate(plutogfx_pdf_canvas_t* canvas, const pdf_target_t* group)
+{
+    const int mask = pdf_canvas_write_group(canvas, group, "/Type /Group /S /Transparency /CS /DeviceGray", -1);
+    return pdf_canvas_add_soft_mask_gstate(canvas, mask, PLUTOGFX_MASK_TYPE_LUMINANCE, true);
 }
 
 static void pdf_canvas_draw_form(plutogfx_pdf_canvas_t* canvas, int form, int mask_gstate, int gstate)
@@ -599,13 +606,7 @@ static int pdf_canvas_add_mask_gstate(plutogfx_pdf_canvas_t* canvas, int form, f
 
     const int mask = pdf_canvas_write_form(canvas, group, -1);
     pdf_target_destroy(group);
-
-    const int gstate = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output, "<<\n/SMask << /Type /Mask /S /Alpha /G %d 0 R >>\n>>\n", mask);
-    pdf_canvas_end_object(canvas);
-
-    plutogfx_array_push(&target->resources.gstates, gstate);
-    return gstate;
+    return pdf_canvas_add_soft_mask_gstate(canvas, mask, PLUTOGFX_MASK_TYPE_ALPHA, false);
 }
 
 static int pdf_canvas_take_destination(plutogfx_pdf_canvas_t* canvas, bool write_form)
@@ -681,19 +682,15 @@ static int pdf_canvas_add_picture_mask_gstate(plutogfx_pdf_canvas_t* canvas, plu
     write_pdf_matrix(group->stream, matrix);
     plutogfx_output_stream_printf(group->stream, "/X%d Do\nQ\n", form);
 
-    const bool luminance = mask_type == PLUTOGFX_MASK_TYPE_LUMINANCE;
-    const int mask = pdf_canvas_write_group(canvas, group, luminance
-        ? "/Type /Group /S /Transparency /CS /DeviceRGB"
-        : "/Type /Group /S /Transparency /I true /K false", -1);
+    int mask;
+    if(mask_type == PLUTOGFX_MASK_TYPE_LUMINANCE) {
+        mask = pdf_canvas_write_group(canvas, group, "/Type /Group /S /Transparency /CS /DeviceRGB", -1);
+    } else {
+        mask = pdf_canvas_write_form(canvas, group, -1);
+    }
+
     pdf_target_destroy(group);
-
-    const int gstate = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output, "<<\n/SMask << /Type /Mask /S /%s /G %d 0 R >>\n>>\n",
-                                  luminance ? "Luminosity" : "Alpha", mask);
-    pdf_canvas_end_object(canvas);
-
-    plutogfx_array_push(&canvas->target->resources.gstates, gstate);
-    return gstate;
+    return pdf_canvas_add_soft_mask_gstate(canvas, mask, mask_type, false);
 }
 
 static void pdf_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t* state,
@@ -1084,17 +1081,7 @@ static int pdf_canvas_write_gradient_mask(plutogfx_pdf_canvas_t* canvas, const p
     plutogfx_output_stream_printf(canvas->output, "/Pattern cs /P%d scn %g %g %g %g re f",
                                   pattern, extents->x, extents->y, extents->w, extents->h);
     pdf_canvas_end_stream(canvas, &mask_stream);
-
-    const int gstate = pdf_canvas_begin_object(canvas, -1);
-    plutogfx_output_stream_printf(canvas->output,
-                                  "<<\n"
-                                  "/Type /ExtGState\n"
-                                  "/SMask << /Type /Mask /S /Luminosity /G %d 0 R >>\n"
-                                  ">>\n",
-                                  mask_stream.object);
-    pdf_canvas_end_object(canvas);
-    plutogfx_array_push(&canvas->target->resources.gstates, gstate);
-    return gstate;
+    return pdf_canvas_add_soft_mask_gstate(canvas, mask_stream.object, PLUTOGFX_MASK_TYPE_LUMINANCE, false);
 }
 
 static bool gradient_has_alpha(const plutogfx_gradient_shader_t* gradient)
