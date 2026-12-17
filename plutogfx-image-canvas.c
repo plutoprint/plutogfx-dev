@@ -53,6 +53,10 @@ static void image_canvas_restore(void* closure)
 static void image_canvas_push_layer(void* closure, const plutogfx_canvas_state_t* state)
 {
     plutogfx_image_canvas_t* canvas = closure;
+    cairo_save(canvas->cairo);
+    cairo_identity_matrix(canvas->cairo);
+    cairo_rectangle(canvas->cairo, state->extents.x, state->extents.y, state->extents.w, state->extents.h);
+    cairo_clip(canvas->cairo);
     cairo_push_group(canvas->cairo);
 }
 
@@ -126,9 +130,16 @@ static void image_canvas_pop_layer(void* closure, const plutogfx_canvas_state_t*
     const plutogfx_composite_t* composite)
 {
     plutogfx_image_canvas_t* canvas = closure;
-    cairo_pop_group_to_source(canvas->cairo);
+    cairo_pattern_t* layer = cairo_pop_group(canvas->cairo);
+    cairo_restore(canvas->cairo);
+
+    cairo_save(canvas->cairo);
+    cairo_identity_matrix(canvas->cairo);
+    cairo_set_source(canvas->cairo, layer);
     cairo_set_operator(canvas->cairo, to_cairo_operator(composite));
     cairo_paint_with_alpha(canvas->cairo, composite->opacity);
+    cairo_restore(canvas->cairo);
+    cairo_pattern_destroy(layer);
 }
 
 static void image_canvas_set_matrix(plutogfx_image_canvas_t* canvas, const plutogfx_matrix_t* matrix)
