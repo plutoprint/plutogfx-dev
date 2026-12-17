@@ -1293,15 +1293,15 @@ static void pdf_canvas_set_paint(plutogfx_pdf_canvas_t* canvas, const plutogfx_c
     if(paint->shader == NULL) {
         pdf_canvas_set_solid_paint(canvas, &paint->color, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_COLOR) {
-        const plutogfx_color_shader_t* solid = (const plutogfx_color_shader_t*)(paint->shader);
-        pdf_canvas_set_solid_paint(canvas, &solid->color, paint->opacity, paint->blend_mode, stroke);
+        const plutogfx_color_shader_t* shader = (const plutogfx_color_shader_t*)(paint->shader);
+        pdf_canvas_set_solid_paint(canvas, &shader->color, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_LINEAR_GRADIENT
         || paint->shader->type == PLUTOGFX_SHADER_TYPE_RADIAL_GRADIENT) {
-        const plutogfx_gradient_shader_t* gradient = (const plutogfx_gradient_shader_t*)(paint->shader);
-        pdf_canvas_set_gradient_paint(canvas, state, gradient, paint->opacity, paint->blend_mode, stroke);
+        const plutogfx_gradient_shader_t* shader = (const plutogfx_gradient_shader_t*)(paint->shader);
+        pdf_canvas_set_gradient_paint(canvas, state, shader, paint->opacity, paint->blend_mode, stroke);
     } else if(paint->shader->type == PLUTOGFX_SHADER_TYPE_IMAGE) {
-        const plutogfx_image_shader_t* image = (const plutogfx_image_shader_t*)(paint->shader);
-        pdf_canvas_set_image_paint(canvas, state, image, paint->opacity, paint->blend_mode, stroke);
+        const plutogfx_image_shader_t* shader = (const plutogfx_image_shader_t*)(paint->shader);
+        pdf_canvas_set_image_paint(canvas, state, shader, paint->opacity, paint->blend_mode, stroke);
     } else {
         assert(false);
     }
