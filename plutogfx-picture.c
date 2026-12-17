@@ -267,24 +267,10 @@ void plutogfx_picture_get_extents(const plutogfx_picture_t* picture, plutogfx_re
     *extents = picture->extents;
 }
 
-static void picture_push_layer(plutogfx_canvas_t* canvas, const plutogfx_matrix_t* base, const plutogfx_rect_t* extents)
-{
-    // The extents are in picture space, so they are mapped by the base matrix,
-    // while the current matrix is kept for the state the layer pops back to.
-    plutogfx_rect_t clip_extents;
-    plutogfx_rect_t layer_extents;
-    plutogfx_canvas_save_state(canvas);
-    plutogfx_canvas_get_clip_extents(canvas, &clip_extents);
-    plutogfx_matrix_map_rect(base, extents, &layer_extents);
-    plutogfx_rect_intersect(&layer_extents, &layer_extents, &clip_extents);
-    plutogfx_canvas_set_state(canvas, NULL, &layer_extents);
-    canvas->backend->push_layer(canvas, &canvas->state);
-}
-
 static void picture_playback(const plutogfx_picture_t* picture, plutogfx_canvas_t* canvas, const plutogfx_matrix_t* base)
 {
-    plutogfx_matrix_t matrix;
     for(const picture_command_t* command = picture->head; command; command = command->next) {
+        plutogfx_matrix_t matrix;
         plutogfx_matrix_multiply(&matrix, &command->matrix, base);
         plutogfx_canvas_set_matrix(canvas, &matrix);
         switch(command->type) {
@@ -296,7 +282,9 @@ static void picture_playback(const plutogfx_picture_t* picture, plutogfx_canvas_
             break;
         case PICTURE_COMMAND_PUSH_LAYER: {
             const picture_push_layer_t* cmd = (const picture_push_layer_t*)(command);
-            picture_push_layer(canvas, base, &cmd->extents);
+            plutogfx_rect_t extents;
+            plutogfx_matrix_map_rect(base, &cmd->extents, &extents);
+            plutogfx_canvas_push_layer_device(canvas, &extents);
             break;
         }
 
