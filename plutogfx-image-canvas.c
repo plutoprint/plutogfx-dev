@@ -644,7 +644,7 @@ static plutogfx_picture_t* image_canvas_font_get_color_glyph(image_canvas_font_t
     if(index != HB_MAP_VALUE_INVALID)
         return canvas_font->color_glyphs.data[index];
     hb_map_set(canvas_font->color_glyph_map, glyph, canvas_font->color_glyphs.size);
-    plutogfx_picture_t* picture = plutogfx_color_glyph_create_picture(canvas_font->unscaled, glyph);
+    plutogfx_picture_t* picture = plutogfx_record_color_glyph(canvas_font->unscaled, glyph);
     plutogfx_array_push(&canvas_font->color_glyphs, picture);
     return picture;
 }

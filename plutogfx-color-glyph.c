@@ -110,7 +110,7 @@ static plutogfx_color_t make_color(hb_color_t value)
 
 static bool resolve_palette_color(void* closure, const char* name, int length, plutogfx_color_t* color)
 {
-    const plutogfx_unscaled_font_t* unscaled = closure;
+    const plutogfx_font_face_t* face = closure;
     if(length <= 5 || strncmp(name, "color", 5) != 0)
         return false;
     unsigned int index = 0;
@@ -122,7 +122,7 @@ static bool resolve_palette_color(void* closure, const char* name, int length, p
 
     unsigned int count = 1;
     hb_color_t value = 0;
-    hb_ot_color_palette_get_colors(unscaled->face->hb, 0, index, &count, &value);
+    hb_ot_color_palette_get_colors(face->hb, 0, index, &count, &value);
     if(count == 0) {
         return false;
     }
@@ -774,7 +774,7 @@ static hb_paint_funcs_t* create_paint_funcs(void)
 
 PLUTOGFX_DEFINE_STATIC_GETTER(hb_paint_funcs_t, get_paint_funcs, create_paint_funcs, hb_paint_funcs_destroy)
 
-plutogfx_picture_t* plutogfx_color_glyph_create_picture(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
+plutogfx_picture_t* plutogfx_record_color_glyph(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
 {
     if(!plutogfx_unscaled_font_has_color_glyph(unscaled, glyph)) {
         return NULL;
@@ -803,7 +803,7 @@ plutogfx_picture_t* plutogfx_color_glyph_create_picture(const plutogfx_unscaled_
     if(svg) {
         plutogfx_matrix_t matrix = PLUTOGFX_MAKE_SCALE(1, -1);
         plutogfx_color_t current_color = PLUTOGFX_MAKE_COLOR(0, 0, 0, 1);
-        plutogfx_otsvg_document_render(svg, canvas, &matrix, &current_color, resolve_palette_color, (void*)(unscaled));
+        plutogfx_otsvg_document_render(svg, canvas, &matrix, &current_color, resolve_palette_color, unscaled->face);
         plutogfx_otsvg_document_destroy(svg);
     } else {
         color_glyph_t color_glyph = {unscaled, NULL, canvas};

@@ -1624,23 +1624,27 @@ static void pdf_canvas_add_form_resource(plutogfx_pdf_canvas_t* canvas, int form
     plutogfx_array_push(forms, form);
 }
 
+static int pdf_canvas_write_color_glyph_form(plutogfx_pdf_canvas_t* canvas, const plutogfx_unscaled_font_t* unscaled, uint32_t glyph)
+{
+    plutogfx_picture_t* picture = plutogfx_record_color_glyph(unscaled, glyph);
+    if(picture == NULL)
+        return 0;
+    const int form = pdf_canvas_write_picture_form(canvas, picture);
+    plutogfx_picture_destroy(picture);
+    return form;
+}
+
 static int pdf_canvas_get_color_glyph_form(plutogfx_pdf_canvas_t* canvas, pdf_font_t* font, uint32_t face_glyph)
 {
     const uint32_t subset_glyph = plutogfx_font_subset_map_glyph(font->subset, face_glyph);
     if(subset_glyph >= font->color_forms.size)
         plutogfx_array_resize(&font->color_forms, subset_glyph + 1, -1);
-    int* form = &font->color_forms.data[subset_glyph];
-    if(*form == -1) {
-        plutogfx_picture_t* picture = plutogfx_color_glyph_create_picture(font->subset->unscaled, face_glyph);
-        if(picture == NULL) {
-            *form = 0;
-        } else {
-            *form = pdf_canvas_write_picture_form(canvas, picture);
-            plutogfx_picture_destroy(picture);
-        }
+    if(font->color_forms.data[subset_glyph] == -1) {
+        const int form = pdf_canvas_write_color_glyph_form(canvas, font->subset->unscaled, face_glyph);
+        font->color_forms.data[subset_glyph] = form;
     }
 
-    return *form;
+    return font->color_forms.data[subset_glyph];
 }
 
 static void pdf_canvas_draw_color_glyphs(plutogfx_pdf_canvas_t* canvas, pdf_font_t* font, const plutogfx_glyph_run_t* glyph_run)

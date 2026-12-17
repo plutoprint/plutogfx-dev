@@ -3,6 +3,6 @@
 
 #include "plutogfx-font.h"
 
-plutogfx_picture_t* plutogfx_color_glyph_create_picture(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph);
+plutogfx_picture_t* plutogfx_record_color_glyph(const plutogfx_unscaled_font_t* unscaled, uint32_t glyph);
 
 #endif // PLUTOGFX_COLOR_GLYPH_H
