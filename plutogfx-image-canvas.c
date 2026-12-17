@@ -423,17 +423,15 @@ static cairo_line_join_t to_cairo_line_join(plutogfx_line_join_t line_join)
     return CAIRO_LINE_JOIN_MITER;
 }
 
-static void image_canvas_set_paint(plutogfx_image_canvas_t* canvas, const plutogfx_paint_t* paint)
+static bool image_canvas_set_paint(plutogfx_image_canvas_t* canvas, const plutogfx_paint_t* paint)
 {
     cairo_pattern_t* pattern = create_paint_pattern(paint);
-    if(pattern == NULL) {
-        cairo_set_source_rgba(canvas->cairo, 0, 0, 0, 0);
-        return;
-    }
-
+    if(pattern == NULL)
+        return false;
     cairo_set_operator(canvas->cairo, to_cairo_blend_operator(paint->blend_mode));
     cairo_set_source(canvas->cairo, pattern);
     cairo_pattern_destroy(pattern);
+    return true;
 }
 
 static void image_canvas_set_stroke_data(plutogfx_image_canvas_t* canvas, const plutogfx_stroke_data_t* stroke_data)
@@ -458,7 +456,11 @@ static void image_canvas_set_stroke_data(plutogfx_image_canvas_t* canvas, const 
 static void image_canvas_paint_path(plutogfx_image_canvas_t* canvas, plutogfx_fill_rule_t fill_rule,
     const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
-    image_canvas_set_paint(canvas, paint);
+    if(!image_canvas_set_paint(canvas, paint)) {
+        cairo_new_path(canvas->cairo);
+        return;
+    }
+
     if(stroke_data) {
         image_canvas_set_stroke_data(canvas, stroke_data);
         cairo_stroke(canvas->cairo);
@@ -623,6 +625,8 @@ static void image_canvas_set_font(plutogfx_image_canvas_t* canvas, image_canvas_
 static void image_canvas_paint_glyphs(plutogfx_image_canvas_t* canvas, image_canvas_font_t* canvas_font,
     const plutogfx_glyph_run_t* glyph_run, const plutogfx_stroke_data_t* stroke_data, const plutogfx_paint_t* paint)
 {
+    if(!image_canvas_set_paint(canvas, paint))
+        return;
     cairo_glyph_t* glyphs = cairo_glyph_allocate(glyph_run->num_glyphs);
     for(int i = 0; i < glyph_run->num_glyphs; i++) {
         glyphs[i].index = glyph_run->glyphs[i].index;
@@ -631,7 +635,6 @@ static void image_canvas_paint_glyphs(plutogfx_image_canvas_t* canvas, image_can
     }
 
     image_canvas_set_font(canvas, canvas_font, glyph_run->font);
-    image_canvas_set_paint(canvas, paint);
     if(stroke_data) {
         image_canvas_set_stroke_data(canvas, stroke_data);
         cairo_glyph_path(canvas->cairo, glyphs, glyph_run->num_glyphs);
@@ -670,8 +673,6 @@ static void image_canvas_draw_glyphs(void* closure, const plutogfx_canvas_state_
     if(glyph_run->num_glyphs == 0)
         return;
     image_canvas_font_t* canvas_font = image_canvas_get_font(canvas, glyph_run->font);
-    if(canvas_font == NULL)
-        return;
     cairo_save(canvas->cairo);
     image_canvas_set_matrix(canvas, &state->matrix);
     image_canvas_paint_glyphs(canvas, canvas_font, glyph_run, stroke_data, paint);
@@ -737,14 +738,10 @@ plutogfx_canvas_t* plutogfx_image_canvas_create(int width, int height)
     }
 
     cairo_surface_t* surface = create_image_surface(image);
-    if(!check_cairo_status(cairo_surface_status(surface))) {
-        plutogfx_image_destroy(image);
-        return NULL;
-    }
-
     cairo_t* cairo = cairo_create(surface);
     cairo_surface_destroy(surface);
     if(!check_cairo_status(cairo_status(cairo))) {
+        cairo_destroy(cairo);
         plutogfx_image_destroy(image);
         return NULL;
     }
@@ -767,32 +764,32 @@ plutogfx_canvas_t* plutogfx_image_canvas_create(int width, int height)
 
 const uint8_t* plutogfx_image_canvas_get_pixels(const plutogfx_canvas_t* canvas)
 {
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    const plutogfx_image_canvas_t* image_canvas = (const plutogfx_image_canvas_t*)(canvas);
     return image_canvas->image->pixels;
 }
 
 int plutogfx_image_canvas_get_width(const plutogfx_canvas_t* canvas)
 {
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    const plutogfx_image_canvas_t* image_canvas = (const plutogfx_image_canvas_t*)(canvas);
     return image_canvas->image->width;
 }
 
 int plutogfx_image_canvas_get_height(const plutogfx_canvas_t* canvas)
 {
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    const plutogfx_image_canvas_t* image_canvas = (const plutogfx_image_canvas_t*)(canvas);
     return image_canvas->image->height;
 }
 
 int plutogfx_image_canvas_get_stride(const plutogfx_canvas_t* canvas)
 {
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    const plutogfx_image_canvas_t* image_canvas = (const plutogfx_image_canvas_t*)(canvas);
     return image_canvas->image->stride;
 }
 
 bool plutogfx_image_canvas_write_to_file(const plutogfx_canvas_t* canvas,
     const char* filename, plutogfx_image_format_t format, int quality)
 {
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    const plutogfx_image_canvas_t* image_canvas = (const plutogfx_image_canvas_t*)(canvas);
     return plutogfx_image_write_to_file(image_canvas->image, filename, format, quality);
 }
 
@@ -800,6 +797,6 @@ bool plutogfx_image_canvas_write_to_stream(const plutogfx_canvas_t* canvas,
     plutogfx_stream_write_func_t write_func, void* closure,
     plutogfx_image_format_t format, int quality)
 {
-    plutogfx_image_canvas_t* image_canvas = (plutogfx_image_canvas_t*)(canvas);
+    const plutogfx_image_canvas_t* image_canvas = (const plutogfx_image_canvas_t*)(canvas);
     return plutogfx_image_write_to_stream(image_canvas->image, write_func, closure, format, quality);
 }
