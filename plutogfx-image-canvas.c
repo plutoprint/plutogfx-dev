@@ -144,6 +144,26 @@ static void luminance_to_alpha(cairo_surface_t* surface)
     }
 }
 
+static void image_canvas_render_picture(plutogfx_image_canvas_t* canvas, cairo_surface_t* surface,
+    plutogfx_picture_t* picture, const plutogfx_matrix_t* matrix, const plutogfx_rect_t* extents, float opacity)
+{
+    cairo_t* cairo = canvas->cairo;
+    canvas->cairo = cairo_create(surface);
+
+    cairo_font_options_t* font_options = cairo_font_options_create();
+    cairo_get_font_options(cairo, font_options);
+    cairo_set_font_options(canvas->cairo, font_options);
+    cairo_font_options_destroy(font_options);
+
+    plutogfx_canvas_save_state(&canvas->base);
+    plutogfx_canvas_set_state(&canvas->base, matrix, extents);
+    plutogfx_canvas_draw_picture(&canvas->base, picture, opacity, PLUTOGFX_BLEND_MODE_NORMAL);
+    plutogfx_canvas_restore_state(&canvas->base);
+
+    cairo_destroy(canvas->cairo);
+    canvas->cairo = cairo;
+}
+
 static cairo_pattern_t* image_canvas_mask_layer(plutogfx_image_canvas_t* canvas, cairo_pattern_t* layer,
     const plutogfx_matrix_t* matrix, const plutogfx_composite_t* composite)
 {
@@ -160,17 +180,8 @@ static cairo_pattern_t* image_canvas_mask_layer(plutogfx_image_canvas_t* canvas,
     cairo_surface_t* mask = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
     cairo_surface_set_device_offset(mask, -x, -y);
 
-    cairo_t* cairo = canvas->cairo;
-    canvas->cairo = cairo_create(mask);
-
     const plutogfx_rect_t extents = PLUTOGFX_MAKE_RECT(x, y, w, h);
-    plutogfx_canvas_save_state(&canvas->base);
-    plutogfx_canvas_set_state(&canvas->base, matrix, &extents);
-    plutogfx_canvas_draw_picture(&canvas->base, composite->mask, 1.f, PLUTOGFX_BLEND_MODE_NORMAL);
-    plutogfx_canvas_restore_state(&canvas->base);
-
-    cairo_destroy(canvas->cairo);
-    canvas->cairo = cairo;
+    image_canvas_render_picture(canvas, mask, composite->mask, matrix, &extents, 1.f);
 
     cairo_surface_flush(mask);
     if(composite->mask_type == PLUTOGFX_MASK_TYPE_LUMINANCE)
@@ -370,7 +381,31 @@ static cairo_pattern_t* create_image_pattern(const plutogfx_image_shader_t* shad
     return pattern;
 }
 
-static cairo_pattern_t* create_paint_pattern(const plutogfx_paint_t* paint)
+static cairo_pattern_t* image_canvas_create_picture_pattern(plutogfx_image_canvas_t* canvas,
+    const plutogfx_picture_shader_t* shader, float opacity)
+{
+    plutogfx_rect_t extents;
+    plutogfx_picture_get_extents(shader->picture, &extents);
+    if(extents.w <= 0.f || extents.h <= 0.f)
+        return NULL;
+    const cairo_rectangle_t bounds = {extents.x, extents.y, extents.w, extents.h};
+    cairo_surface_t* recording = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, &bounds);
+    image_canvas_render_picture(canvas, recording, shader->picture, &PLUTOGFX_IDENTITY_MATRIX, &extents, opacity);
+
+    cairo_pattern_t* pattern = cairo_pattern_create_for_surface(recording);
+    cairo_surface_destroy(recording);
+
+    if(shader->tile_mode == PLUTOGFX_TILE_MODE_REPEAT)
+        cairo_pattern_set_extend(pattern, CAIRO_EXTEND_REPEAT);
+    if(!set_pattern_matrix(pattern, &shader->matrix)) {
+        cairo_pattern_destroy(pattern);
+        return NULL;
+    }
+
+    return pattern;
+}
+
+static cairo_pattern_t* image_canvas_create_pattern(plutogfx_image_canvas_t* canvas, const plutogfx_paint_t* paint)
 {
     if(paint->shader == NULL) {
         return create_solid_pattern(&paint->color, paint->opacity);
@@ -390,6 +425,11 @@ static cairo_pattern_t* create_paint_pattern(const plutogfx_paint_t* paint)
     if(paint->shader->type == PLUTOGFX_SHADER_TYPE_IMAGE) {
         const plutogfx_image_shader_t* shader = (const plutogfx_image_shader_t*)(paint->shader);
         return create_image_pattern(shader, paint->opacity);
+    }
+
+    if(paint->shader->type == PLUTOGFX_SHADER_TYPE_PICTURE) {
+        const plutogfx_picture_shader_t* shader = (const plutogfx_picture_shader_t*)(paint->shader);
+        return image_canvas_create_picture_pattern(canvas, shader, paint->opacity);
     }
 
     return NULL;
@@ -425,7 +465,7 @@ static cairo_line_join_t to_cairo_line_join(plutogfx_line_join_t line_join)
 
 static bool image_canvas_set_paint(plutogfx_image_canvas_t* canvas, const plutogfx_paint_t* paint)
 {
-    cairo_pattern_t* pattern = create_paint_pattern(paint);
+    cairo_pattern_t* pattern = image_canvas_create_pattern(canvas, paint);
     if(pattern == NULL)
         return false;
     cairo_set_operator(canvas->cairo, to_cairo_blend_operator(paint->blend_mode));
